@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en" data-sidebar="expanded">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tyre Analysis — F1 PULSE</title>
+  <meta name="description" content="Degradation by compound, stint timeline and pit windows.">
+  <meta name="theme-color" content="#101114">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23e10600'/%3E%3Cpath d='M5 15h5l3-7 4 12 3-5h4' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/dashboard.css">
+  <link rel="stylesheet" href="../css/responsive.css">
+  <script>
+    // Apply saved preferences before first paint to avoid a layout flash
+    try {
+      var s = localStorage.getItem('f1pulse.sidebar'); if (s) document.documentElement.dataset.sidebar = s;
+      var m = localStorage.getItem('f1pulse.motion'); if (m) document.documentElement.dataset.motion = m;
+    } catch (e) {}
+  </script>
+</head>
+<body data-page="tyres" data-root="../">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="sidebar-mount"></div>
+  <div class="app">
+    <div id="header-mount"></div>
+    <main class="main" id="main" tabindex="-1"><div class="container" id="page-content"></div></main>
+    <footer id="footer-mount"></footer>
+  </div>
+  <script src="../assets/vendor/chart.umd.js"></script>
+  <script src="../assets/vendor/lucide.min.js"></script>
+  <script type="module" src="../js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+# Environment secrets
+.env
+**/.env
+
+# Python virtual environments
+venv/
+.venv/
+**/venv/
+**/.venv/
+
+# Python cache
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+**/.pytest_cache/
+*.py[cod]
+
+# Node dependencies
+node_modules/
+
+# IDE and system files
+.idea/
+.vscode/
+.DS_Store
+
+# ZIP archives
+*.zip
+
+# Duplicate extracted projects
+/f1-pulse-phase2-championship/
+/f1-pulse-phase5-backend/

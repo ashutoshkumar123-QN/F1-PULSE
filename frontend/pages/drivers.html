@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en" data-sidebar="expanded">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Driver Analytics — F1 PULSE</title>
+  <meta name="description" content="Driver profile, pace, sector comparison and consistency.">
+  <meta name="theme-color" content="#101114">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23e10600'/%3E%3Cpath d='M5 15h5l3-7 4 12 3-5h4' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/dashboard.css">
+  <link rel="stylesheet" href="../css/responsive.css">
+  <script>
+    // Apply saved preferences before first paint to avoid a layout flash
+    try {
+      var s = localStorage.getItem('f1pulse.sidebar'); if (s) document.documentElement.dataset.sidebar = s;
+      var m = localStorage.getItem('f1pulse.motion'); if (m) document.documentElement.dataset.motion = m;
+    } catch (e) {}
+  </script>
+</head>
+<body data-page="drivers" data-root="../">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="sidebar-mount"></div>
+  <div class="app">
+    <div id="header-mount"></div>
+    <main class="main" id="main" tabindex="-1">
+      <div class="container" id="page-content">
+        <!-- A. Page Header -->
+        <header class="champ-head">
+          <div class="champ-head__title-group">
+            <span class="section__eyebrow">Performance Telemetry &amp; Head-to-Head</span>
+            <h1>Driver Analytics</h1>
+            <p class="section__sub">Beyond the numbers. Inside the performance. Comprehensive pace, consistency, and multi-driver telemetry comparisons.</p>
+          </div>
+          <div class="champ-head__controls">
+            <div class="champ-head__meta">
+              <span id="drivers-source-pill"></span>
+              <span id="drivers-updated-time"></span>
+            </div>
+            <label class="sr-only" for="drivers-season-select">Season</label>
+            <select class="select" id="drivers-season-select" aria-label="Select season"></select>
+          </div>
+        </header>
+
+        <!-- B. Driver Multi-Selection Bar -->
+        <section class="section" aria-labelledby="selector-heading" style="padding-top:var(--sp-6)">
+          <h2 class="sr-only" id="selector-heading">Driver Selection &amp; Comparison Controls</h2>
+          <div class="driver-selector-bar">
+            <div class="driver-selector-bar__top">
+              <div>
+                <small class="muted" style="text-transform:uppercase;letter-spacing:0.08em;font-weight:600">Selected Drivers (Up to 3)</small>
+                <div class="driver-chips" id="selected-driver-chips" style="margin-top:6px"></div>
+              </div>
+              <div style="display:flex;align-items:center;gap:var(--sp-3)">
+                <div class="standings-search" style="min-width:220px">
+                  <i data-lucide="search" class="i i-sm" aria-hidden="true"></i>
+                  <input type="search" id="driver-add-search" placeholder="Add driver to compare..." aria-label="Search and add driver">
+                </div>
+                <div id="driver-search-dropdown" class="search-dropdown hidden" style="position:absolute;z-index:var(--z-tooltip);background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);max-height:260px;overflow-y:auto;box-shadow:var(--shadow-pop)"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- C & D. Primary Driver Profile & Performance Overview -->
+        <section class="section" id="driver-profile-section" aria-labelledby="profile-heading" style="padding-top:var(--sp-6)">
+          <h2 class="sr-only" id="profile-heading">Primary Driver Performance Profile</h2>
+          <div class="driver-hero-grid" id="driver-hero-container" aria-live="polite">
+            <div class="card driver-card-primary skeleton" style="height:320px"></div>
+            <div class="driver-metrics-ribbon skeleton" style="height:320px"></div>
+          </div>
+        </section>
+
+        <!-- E. Head-to-Head Driver Comparison (Radar & Points) -->
+        <section class="section" id="driver-comparison-section" aria-labelledby="comparison-heading" style="padding-top:var(--sp-7)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Head-to-Head Comparison</span>
+              <h2 class="section__title" id="comparison-heading">Driver Comparison Matrix</h2>
+              <p class="section__sub">Normalized statistical index comparing key performance attributes across selected drivers. Radar axis expands outward (100 = best performer).</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <!-- Comparison Table Matrix -->
+            <article class="card" style="padding:var(--sp-5);display:flex;flex-direction:column;justify-content:space-between">
+              <div class="card__head" style="padding:0 0 var(--sp-3);border-bottom:1px solid var(--border-soft)">
+                <h3 class="card__title">Performance Benchmark</h3>
+                <span class="muted" style="font-size:var(--fs-xs)">Green indicates metric leader</span>
+              </div>
+              <div class="comparison-matrix-wrap" id="comparison-matrix-container" style="margin-top:var(--sp-3)">
+                <div class="skeleton" style="height:280px"></div>
+              </div>
+            </article>
+
+            <!-- Radar / Points Chart -->
+            <article class="card" style="padding:var(--sp-5);display:flex;flex-direction:column;justify-content:space-between">
+              <div class="card__head" style="padding:0 0 var(--sp-3);border-bottom:1px solid var(--border-soft)">
+                <h3 class="card__title">Attribute Radar</h3>
+                <div class="chart-legend" id="radar-chart-legend"></div>
+              </div>
+              <div class="chart-box" style="height:320px;margin-top:var(--sp-3)">
+                <canvas id="driver-radar-chart" role="img" aria-label="Driver attribute radar comparison chart"></canvas>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- F. Race Performance & Finishing Trend Analysis -->
+        <section class="section" id="race-performance-section" aria-labelledby="race-perf-heading" style="padding-top:var(--sp-7)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Race-by-Race Analysis</span>
+              <h2 class="section__title" id="race-perf-heading">Season Finishing Trend</h2>
+              <p class="section__sub">Official round finishes across the season with qualifying delta.</p>
+            </div>
+            <div class="tabs" role="tablist" aria-label="Race Performance Chart Type">
+              <button class="tab" role="tab" id="race-tab-positions" aria-selected="true" data-type="positions">Finishing Positions</button>
+              <button class="tab" role="tab" id="race-tab-points" aria-selected="false" data-type="points">Points Per Round</button>
+            </div>
+          </div>
+          <article class="card" style="padding:var(--sp-5)">
+            <div class="chart-legend" id="race-trend-legend" style="margin-bottom:var(--sp-3)"></div>
+            <div class="chart-box" style="height:340px">
+              <canvas id="race-trend-chart" role="img" aria-label="Race performance finishing trend chart"></canvas>
+            </div>
+            <p class="muted" id="race-chart-caption" style="font-size:var(--fs-xs);margin-top:var(--sp-3)">Shows race finishing position per round (lower is better, P1 at top).</p>
+          </article>
+        </section>
+
+        <!-- G & H. Representative Lap Pace & Consistency Intelligence -->
+        <section class="section" id="lap-pace-section" aria-labelledby="lap-pace-heading" style="padding-top:var(--sp-7);padding-bottom:var(--sp-8)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Session Telemetry &amp; Consistency</span>
+              <h2 class="section__title" id="lap-pace-heading">Lap Pace &amp; Sector Intelligence</h2>
+              <p class="section__sub">Clean green-flag stint pace with pit in/out laps filtered out, model-estimated lap time spread index, and sector breakdown.</p>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <!-- Sector Breakdown & Consistency Index -->
+            <article class="card lap-pace-card">
+              <div class="card__head" style="padding:0 0 var(--sp-3);border-bottom:1px solid var(--border-soft)">
+                <h3 class="card__title">Consistency &amp; Sector Splits</h3>
+                <span id="pace-source-tag"></span>
+              </div>
+              <div id="consistency-metrics-container">
+                <div class="skeleton" style="height:240px"></div>
+              </div>
+            </article>
+
+            <!-- Lap Time Distribution Comparison -->
+            <article class="card lap-pace-card">
+              <div class="card__head" style="padding:0 0 var(--sp-3);border-bottom:1px solid var(--border-soft)">
+                <h3 class="card__title">Clean Lap Pace Trace</h3>
+                <div class="chart-legend" id="lap-chart-legend"></div>
+              </div>
+              <div class="chart-box" style="height:260px">
+                <canvas id="lap-pace-chart" role="img" aria-label="Clean lap pace comparison chart"></canvas>
+              </div>
+              <p class="muted" style="font-size:var(--fs-xs);margin-top:var(--sp-2)">Pit in/out laps excluded to measure representative race pace.</p>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="footer-mount"></footer>
+  </div>
+  <script src="../assets/vendor/chart.umd.js"></script>
+  <script src="../assets/vendor/lucide.min.js"></script>
+  <script type="module" src="../js/app.js"></script>
+</body>
+</html>

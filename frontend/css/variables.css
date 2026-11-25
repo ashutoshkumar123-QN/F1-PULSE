@@ -1,0 +1,103 @@
+/* ==========================================================================
+   F1 PULSE — Design tokens
+   Every colour, size and duration used in the UI is defined here.
+   ========================================================================== */
+:root {
+  /* Surfaces */
+  --bg-primary: #101114;
+  --bg-secondary: #17191e;
+  --bg-card: #1d2027;
+  --bg-elevated: #252932;
+
+  /* Brand + semantic */
+  --red: #e10600;
+  --red-soft: rgba(225, 6, 0, 0.14);
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --info: #3b82f6;
+
+  /* Text */
+  --text-primary: #f5f5f5;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+
+  /* Lines */
+  --border: #30343d;
+  --border-soft: #262a32;
+
+  /* Tyre compounds */
+  --tyre-soft: #ef4444;
+  --tyre-medium: #facc15;
+  --tyre-hard: #e5e7eb;
+  --tyre-inter: #22c55e;
+  --tyre-wet: #3b82f6;
+
+  /* Timing sector colours (F1 broadcast convention) */
+  --sector-purple: #a855f7;
+  --sector-green: #22c55e;
+  --sector-yellow: #facc15;
+
+  /* Team colours (sample grid) */
+  --team-redbull: #3671c6;
+  --team-ferrari: #e8002d;
+  --team-mercedes: #27f4d2;
+  --team-mclaren: #ff8000;
+  --team-aston: #229971;
+  --team-alpine: #ff87bc;
+  --team-williams: #64c4ff;
+  --team-racingbulls: #6692ff;
+  --team-audi: #52e252;
+  --team-haas: #b6babd;
+  --team-cadillac: #c9b26b;
+
+  /* Typography */
+  --font-heading: "Space Grotesk", "Inter", system-ui, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Consolas, monospace;
+
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-base: 0.9375rem;
+  --fs-md: 1.0625rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.625rem;
+  --fs-2xl: 2.25rem;
+  --fs-hero: clamp(2.05rem, 6.2vw, 5.5rem);
+
+  /* Spacing (4px base) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --sp-8: 72px;
+  --sp-9: 112px;
+
+  /* Shape */
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 12px 28px -18px rgba(0, 0, 0, 0.8);
+  --shadow-pop: 0 24px 60px -20px rgba(0, 0, 0, 0.9), 0 0 0 1px var(--border);
+
+  /* Layout */
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 72px;
+  --header-h: 64px;
+  --content-max: 1360px;
+  --gutter: clamp(16px, 3vw, 40px);
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur: 240ms;
+  --dur-slow: 560ms;
+
+  /* Z-index scale */
+  --z-header: 40;
+  --z-sidebar: 50;
+  --z-tooltip: 70;
+  --z-modal: 80;
+}

@@ -1,0 +1,391 @@
+"""
+F1 PULSE Backend — Jolpica F1 API service adapter.
+Jolpica mirrors the Ergast API schema at https://api.jolpi.ca/ergast/f1
+"""
+from __future__ import annotations
+
+import httpx
+from fastapi import HTTPException
+
+from cache import cache
+from config import get_settings
+from models.schemas import (
+    CalendarRace,
+    ConstructorStanding,
+    DriverRaceResult,
+    DriverStanding,
+    NextRaceData,
+    SeasonSummaryData,
+    SessionEntry,
+)
+
+# ---------------------------------------------------------------------------
+# Team ID → short name mapping  (matches frontend mockData teamOf())
+# ---------------------------------------------------------------------------
+_TEAM_SHORT: dict[str, str] = {
+    "mclaren": "MCL",
+    "red_bull": "RBR",
+    "mercedes": "MER",
+    "ferrari": "FER",
+    "williams": "WIL",
+    "aston_martin": "AMR",
+    "audi": "AUD",
+    "rb": "RB",
+    "haas": "HAA",
+    "alpine": "ALP",
+    "cadillac": "CAD",
+    "sauber": "SAU",
+    "alfa": "ALF",
+    "alphatauri": "AT",
+    "racing_point": "RP",
+    "renault": "REN",
+    "toro_rosso": "STR",
+}
+
+_TEAM_COLOR: dict[str, str] = {
+    "mclaren": "#FF8000",
+    "red_bull": "#3671C6",
+    "mercedes": "#27F4D2",
+    "ferrari": "#E8002D",
+    "williams": "#64C4FF",
+    "aston_martin": "#229971",
+    "audi": "#6B6B6B",
+    "rb": "#6692FF",
+    "haas": "#B6BABD",
+    "alpine": "#FF87BC",
+    "cadillac": "#FFFFFF",
+    "sauber": "#52E252",
+    "alfa": "#900000",
+    "alphatauri": "#5E8FAA",
+    "racing_point": "#F596C8",
+    "renault": "#FFF500",
+    "toro_rosso": "#469BFF",
+}
+
+
+def _team_id(constructor_id: str) -> str:
+    """Normalize Jolpica constructorId to a stable team ID."""
+    return constructor_id.lower()
+
+
+def _short(cid: str) -> str:
+    return _TEAM_SHORT.get(cid, cid.upper()[:3])
+
+
+def _color(cid: str) -> str:
+    return _TEAM_COLOR.get(cid, "#808080")
+
+
+def _status_label(result: dict) -> str:
+    status = result.get("status", "")
+    if status == "Finished":
+        return "Finished"
+    if "Lap" in status:
+        return status  # e.g. "+1 Lap"
+    if status in ("Disqualified",):
+        return "DSQ"
+    return status or "Unknown"
+
+
+async def _get(path: str, timeout: float | None = None) -> dict:
+    cfg = get_settings()
+    t = timeout or cfg.http_timeout
+    url = f"{cfg.jolpica_base_url}{path}.json"
+    try:
+        async with httpx.AsyncClient(timeout=t) as client:
+            resp = await client.get(url)
+            resp.raise_for_status()
+            return resp.json()
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail=f"Jolpica timed out: {url}")
+    except httpx.HTTPStatusError as exc:
+        if exc.response.status_code == 404:
+            raise HTTPException(status_code=404, detail="Jolpica: resource not found")
+        raise HTTPException(status_code=502, detail=f"Jolpica error {exc.response.status_code}")
+    except httpx.RequestError as exc:
+        raise HTTPException(status_code=502, detail=f"Jolpica unreachable: {exc}")
+
+
+# ---------------------------------------------------------------------------
+# Standings
+# ---------------------------------------------------------------------------
+
+async def get_driver_standings(season: str) -> list[DriverStanding]:
+    cache_key = f"jolpica:standings:drivers:{season}"
+    cached = await cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    data = await _get(f"/{season}/driverStandings")
+    table = (
+        data.get("MRData", {})
+        .get("StandingsTable", {})
+        .get("StandingsLists", [{}])[0]
+        .get("DriverStandings", [])
+    )
+
+    result: list[DriverStanding] = []
+    for entry in table:
+        driver = entry.get("Driver", {})
+        constructors = entry.get("Constructors", [])
+        constructor_id = constructors[0].get("constructorId", "") if constructors else ""
+        tid = _team_id(constructor_id)
+        result.append(
+            DriverStanding(
+                position=int(entry.get("position", 0)),
+                code=driver.get("code", "???"),
+                number=driver.get("permanentNumber"),
+                firstName=driver.get("givenName", ""),
+                lastName=driver.get("familyName", ""),
+                name=f"{driver.get('givenName', '')} {driver.get('familyName', '')}".strip(),
+                nationality=driver.get("nationality"),
+                dob=driver.get("dateOfBirth"),
+                driverId=driver.get("driverId", ""),
+                teamId=tid,
+                points=float(entry.get("points", 0)),
+                wins=int(entry.get("wins", 0)),
+                podiums=None,
+                positionChange=0,
+            )
+        )
+
+    await cache.set(cache_key, result, get_settings().ttl_standings)
+    return result
+
+
+async def get_constructor_standings(season: str) -> list[ConstructorStanding]:
+    cache_key = f"jolpica:standings:constructors:{season}"
+    cached = await cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    data = await _get(f"/{season}/constructorStandings")
+    table = (
+        data.get("MRData", {})
+        .get("StandingsTable", {})
+        .get("StandingsLists", [{}])[0]
+        .get("ConstructorStandings", [])
+    )
+
+    result: list[ConstructorStanding] = []
+    for entry in table:
+        constructor = entry.get("Constructor", {})
+        cid = _team_id(constructor.get("constructorId", ""))
+        result.append(
+            ConstructorStanding(
+                position=int(entry.get("position", 0)),
+                id=cid,
+                name=constructor.get("name", ""),
+                short=_short(cid),
+                color=_color(cid),
+                points=float(entry.get("points", 0)),
+                wins=int(entry.get("wins", 0)),
+                positionChange=0,
+            )
+        )
+
+    await cache.set(cache_key, result, get_settings().ttl_standings)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Calendar
+# ---------------------------------------------------------------------------
+
+async def get_schedule(season: str) -> list[CalendarRace]:
+    cache_key = f"jolpica:calendar:{season}"
+    cached = await cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    data = await _get(f"/{season}")
+    races = data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
+
+    from datetime import date as _date
+    today = _date.today().isoformat()
+
+    result: list[CalendarRace] = []
+    for r in races:
+        race_date = r.get("date", "")
+        if race_date < today:
+            status = "completed"
+        elif race_date == today:
+            status = "next"
+        else:
+            status = "upcoming"
+
+        result.append(
+            CalendarRace(
+                round=int(r.get("round", 0)),
+                name=r.get("raceName", ""),
+                country=r.get("Circuit", {}).get("Location", {}).get("country", ""),
+                circuit=r.get("Circuit", {}).get("circuitName", ""),
+                date=race_date,
+                status=status,
+                raw={
+                    "locality": r.get("Circuit", {}).get("Location", {}).get("locality", ""),
+                    "lat": r.get("Circuit", {}).get("Location", {}).get("lat"),
+                    "lng": r.get("Circuit", {}).get("Location", {}).get("long"),
+                    "time": r.get("time"),
+                },
+            )
+        )
+
+    await cache.set(cache_key, result, get_settings().ttl_calendar)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Next race
+# ---------------------------------------------------------------------------
+
+async def get_next_race(season: str) -> NextRaceData:
+    cache_key = f"jolpica:next_race:{season}"
+    cached = await cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    data = await _get(f"/{season}/next")
+    races = data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
+    if not races:
+        raise HTTPException(status_code=404, detail="No upcoming race found")
+
+    r = races[0]
+    circ = r.get("Circuit", {})
+    loc = circ.get("Location", {})
+
+    # Build sessions list from Jolpica schedule fields
+    sessions: list[SessionEntry] = []
+    session_map = [
+        ("FirstPractice", "Practice 1"),
+        ("SecondPractice", "Practice 2"),
+        ("ThirdPractice", "Practice 3"),
+        ("Sprint", "Sprint Race"),
+        ("SprintShootout", "Sprint Shootout"),
+        ("SprintQualifying", "Sprint Qualifying"),
+        ("Qualifying", "Qualifying"),
+    ]
+    for field, label in session_map:
+        s = r.get(field)
+        if s and s.get("date"):
+            start = s["date"] + ("T" + s["time"] if s.get("time") else "")
+            sessions.append(SessionEntry(name=label, start=start))
+    # Add race itself
+    race_time = r.get("time", "")
+    race_start = r["date"] + ("T" + race_time if race_time else "")
+    sessions.append(SessionEntry(name="Race", start=race_start))
+
+    result = NextRaceData(
+        round=int(r.get("round", 0)),
+        name=r.get("raceName", ""),
+        country=loc.get("country", ""),
+        circuit=circ.get("circuitName", ""),
+        locality=loc.get("locality"),
+        lat=float(loc["lat"]) if loc.get("lat") else None,
+        lng=float(loc["long"]) if loc.get("long") else None,
+        raceDate=race_start,
+        sessions=sessions,
+        status="upcoming",
+    )
+
+    await cache.set(cache_key, result, get_settings().ttl_calendar)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Season summary
+# ---------------------------------------------------------------------------
+
+async def get_season_summary(season: str) -> SeasonSummaryData:
+    cache_key = f"jolpica:summary:{season}"
+    cached = await cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    # Fetch schedule + both standings in parallel
+    import asyncio
+    schedule_task = asyncio.create_task(_get(f"/{season}"))
+    drivers_task = asyncio.create_task(_get(f"/{season}/driverStandings"))
+    constructors_task = asyncio.create_task(_get(f"/{season}/constructorStandings"))
+    schedule_data, drivers_data, constructors_data = await asyncio.gather(
+        schedule_task, drivers_task, constructors_task, return_exceptions=True
+    )
+
+    from datetime import date as _date
+    today = _date.today().isoformat()
+
+    total = 0
+    completed = 0
+    if not isinstance(schedule_data, Exception):
+        races = schedule_data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
+        total = len(races)
+        completed = sum(1 for r in races if r.get("date", "") < today)
+
+    n_drivers = 0
+    if not isinstance(drivers_data, Exception):
+        stl = drivers_data.get("MRData", {}).get("StandingsTable", {}).get("StandingsLists", [])
+        if stl:
+            n_drivers = len(stl[0].get("DriverStandings", []))
+
+    n_constructors = 0
+    if not isinstance(constructors_data, Exception):
+        stl = constructors_data.get("MRData", {}).get("StandingsTable", {}).get("StandingsLists", [])
+        if stl:
+            n_constructors = len(stl[0].get("ConstructorStandings", []))
+
+    result = SeasonSummaryData(
+        season=int(season),
+        totalRaces=total,
+        completedRaces=completed,
+        drivers=n_drivers,
+        constructors=n_constructors,
+    )
+
+    await cache.set(cache_key, result, get_settings().ttl_calendar)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Driver race results (season)
+# ---------------------------------------------------------------------------
+
+async def get_driver_results(driver_id: str, season: str) -> list[DriverRaceResult]:
+    cache_key = f"jolpica:results:{season}:{driver_id}"
+    cached = await cache.get(cache_key)
+    if cached is not None:
+        return cached
+
+    data = await _get(f"/{season}/drivers/{driver_id}/results")
+    races = data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
+
+    result: list[DriverRaceResult] = []
+    for r in races:
+        results_list = r.get("Results", [])
+        if not results_list:
+            continue
+        res = results_list[0]
+        fl_data = res.get("FastestLap", {})
+        fl_time = fl_data.get("Time", {}).get("time") if fl_data else None
+        fl_rank = int(fl_data.get("rank", 0)) if fl_data and fl_data.get("rank") else None
+
+        grid = res.get("grid")
+        pos = res.get("position")
+
+        result.append(
+            DriverRaceResult(
+                round=int(r.get("round", 0)),
+                raceName=r.get("raceName", ""),
+                circuit=r.get("Circuit", {}).get("circuitName", ""),
+                country=r.get("Circuit", {}).get("Location", {}).get("country", ""),
+                grid=int(grid) if grid else None,
+                position=int(pos) if pos and res.get("positionText", "").isdigit() else None,
+                positionText=res.get("positionText", ""),
+                points=float(res.get("points", 0)),
+                status=_status_label(res),
+                fastestLap=fl_time,
+                fastestLapRank=fl_rank,
+            )
+        )
+
+    await cache.set(cache_key, result, get_settings().ttl_results)
+    return result

@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en" data-sidebar="expanded">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>F1 PULSE — Live Formula 1 Race Intelligence &amp; Analytics</title>
+  <meta name="description" content="Every lap. Every second. Every strategy. Race timing, standings, weather, tyre degradation and strategy analytics for Formula 1.">
+  <meta name="theme-color" content="#101114">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23e10600'/%3E%3Cpath d='M5 15h5l3-7 4 12 3-5h4' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/variables.css">
+  <link rel="stylesheet" href="css/global.css">
+  <link rel="stylesheet" href="css/layout.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/dashboard.css">
+  <link rel="stylesheet" href="css/responsive.css">
+  <script>
+    // Apply saved preferences before first paint to avoid a layout flash
+    try {
+      var s = localStorage.getItem('f1pulse.sidebar'); if (s) document.documentElement.dataset.sidebar = s;
+      var m = localStorage.getItem('f1pulse.motion'); if (m) document.documentElement.dataset.motion = m;
+    } catch (e) {}
+  </script>
+</head>
+<body data-page="overview" data-root="">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="sidebar-mount"></div>
+
+  <div class="app">
+    <div id="header-mount"></div>
+
+    <main class="main" id="main" tabindex="-1">
+
+      <!-- B · HERO -->
+      <section class="hero" aria-labelledby="hero-title">
+        <img class="hero__photo" src="assets/images/hero.jpg" alt="" onerror="this.remove()">
+        <svg class="hero__scene" viewBox="0 0 1440 760" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+          <defs>
+            <linearGradient id="road" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#15171b"/><stop offset="1" stop-color="#0b0c0e"/></linearGradient>
+            <linearGradient id="slash" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e10600" stop-opacity="0"/><stop offset=".5" stop-color="#e10600" stop-opacity=".9"/><stop offset="1" stop-color="#e10600" stop-opacity="0"/></linearGradient>
+          </defs>
+          <rect width="1440" height="760" fill="#0e0f12"/>
+          <polygon points="0,560 1440,470 1440,760 0,760" fill="url(#road)"/>
+          <g class="hero-lines">
+            <line x1="0" y1="560" x2="1440" y2="470"/><line x1="0" y1="610" x2="1440" y2="520"/><line x1="0" y1="690" x2="1440" y2="600"/>
+            <line x1="760" y1="0" x2="1440" y2="0"/>
+            <g>
+              <line class="streak" x1="0" y1="430" x2="320" y2="430"/><line class="streak" x1="200" y1="500" x2="620" y2="500"/>
+              <line class="streak" x1="100" y1="360" x2="380" y2="360"/><line class="streak" x1="400" y1="540" x2="800" y2="540"/>
+              <line class="streak" x1="0" y1="600" x2="500" y2="600"/><line class="streak" x1="300" y1="300" x2="640" y2="300"/>
+            </g>
+          </g>
+          <polygon points="760,760 1010,0 1090,0 880,760" fill="url(#slash)" opacity=".28"/>
+          <!-- Stylised open-wheel car, original illustration -->
+          <g transform="translate(400 140) scale(.86)">
+            <ellipse cx="780" cy="506" rx="450" ry="14" fill="#000" opacity=".6"/>
+            <!-- rear wing -->
+            <rect x="1086" y="300" width="9" height="110" fill="#2d3038"/>
+            <rect x="1040" y="284" width="112" height="11" rx="3" fill="#30343d"/><rect x="1146" y="268" width="9" height="62" rx="3" fill="#e10600"/>
+            <!-- body -->
+            <path d="M420 478 L520 462 L610 436 L700 416 L758 394 L800 372 L880 360 L912 318 L962 316 L1044 346 L1116 394 L1118 424 L1060 444 L870 474 L700 482 L540 484 L420 484 Z" fill="#1c1e24" stroke="#3a3e48" stroke-width="2"/>
+            <path d="M612 438 L800 396 L880 372 L920 336 L960 332 L1030 356 L880 392 L700 440 Z" fill="#262a31"/>
+            <path d="M560 452 L900 380" stroke="#e10600" stroke-width="4" stroke-linecap="round"/>
+            <path d="M760 394 Q800 330 852 366" fill="none" stroke="#4a505b" stroke-width="7" stroke-linecap="round"/>
+            <path d="M826 366 Q836 346 868 346 L900 340 L880 366 Z" fill="#0b0c0e"/>
+            <path d="M860 450 L1000 424 L1060 430 L1030 462 L870 476 Z" fill="#23262d"/>
+            <!-- front wing -->
+            <rect x="380" y="486" width="236" height="9" rx="3" fill="#30343d"/><rect x="372" y="466" width="9" height="34" rx="3" fill="#e10600"/>
+            <!-- wheels -->
+            <circle cx="962" cy="438" r="66" fill="#08090a" stroke="#2a2d34" stroke-width="6"/><circle cx="962" cy="438" r="34" fill="#1d2027" stroke="#3a3e48" stroke-width="3"/><circle cx="962" cy="438" r="7" fill="#e10600"/>
+            <circle cx="606" cy="448" r="56" fill="#08090a" stroke="#2a2d34" stroke-width="6"/><circle cx="606" cy="448" r="28" fill="#1d2027" stroke="#3a3e48" stroke-width="3"/><circle cx="606" cy="448" r="6" fill="#e10600"/>
+          </g>
+        </svg>
+        <div class="hero__shade"></div>
+
+        <div class="container hero__inner">
+          <div class="hero__eyebrow">
+            <span class="hero__tag">F1 TV · Race Intelligence</span>
+            <span class="hero__season" id="hero-season-tag">2026 Championship</span>
+          </div>
+          <h1 class="hero__title" id="hero-title">
+            <span><em>Every lap<i class="is-red" style="font-style:normal">.</i></em></span>
+            <span><em>Every second<i class="is-red" style="font-style:normal">.</i></em></span>
+            <span><em>Every strategy<i class="is-red" style="font-style:normal">.</i></em></span>
+          </h1>
+          <p class="hero__lede">Experience Formula 1 beyond the finish line. Explore live race intelligence, driver performance, tyre degradation and strategic insights.</p>
+          <div class="hero__cta">
+            <a class="btn btn--primary" href="#season">Explore Dashboard <i data-lucide="arrow-down" class="i i-arrow" aria-hidden="true"></i></a>
+            <a class="btn btn--ghost" href="pages/drivers.html">Explore Analytics <i data-lucide="arrow-right" class="i i-arrow" aria-hidden="true"></i></a>
+          </div>
+          <div class="hero__strip" id="hero-strip" aria-label="Season status">
+            <div class="grow"><small>Next Grand Prix</small><strong class="skeleton" style="width:160px">&nbsp;</strong></div>
+            <div><small>Season progress</small><strong class="skeleton" style="width:90px">&nbsp;</strong></div>
+            <div><small>Championship leader</small><strong class="skeleton" style="width:120px">&nbsp;</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <div class="container">
+
+        <!-- C · SEASON OVERVIEW -->
+        <section class="section reveal" id="season" aria-labelledby="season-title" style="scroll-margin-top:80px">
+          <div class="section__head">
+            <div><span class="section__eyebrow">01 · Season snapshot</span><h2 class="section__title" id="season-title">Season overview</h2><p class="section__sub">Where the season stands after the last completed round.</p></div>
+            <span id="season-source"></span>
+          </div>
+          <div class="kpi-ribbon" id="season-stats" aria-busy="true">
+            <div class="kpi-cell skeleton" style="height:128px"></div><div class="kpi-cell skeleton" style="height:128px"></div>
+            <div class="kpi-cell skeleton" style="height:128px"></div><div class="kpi-cell skeleton" style="height:128px"></div>
+          </div>
+        </section>
+
+        <!-- D · CHAMPIONSHIP BATTLE -->
+        <section class="section reveal" id="championship" aria-labelledby="champ-title" style="scroll-margin-top:80px">
+          <div class="section__head">
+            <div><span class="section__eyebrow">02 · Title race</span><h2 class="section__title" id="champ-title">Championship battle</h2><p class="section__sub">Top ten drivers and constructors, with points relative to the leader.</p></div>
+            <a class="link-arrow" href="pages/championship.html">Full standings <i data-lucide="arrow-right" class="i" aria-hidden="true"></i></a>
+          </div>
+          <div class="grid-2">
+            <article class="card" aria-labelledby="drv-title">
+              <div class="card__head"><h3 class="card__title" id="drv-title">Drivers' Championship</h3><span data-source="standings"></span></div>
+              <div id="driver-board" aria-live="polite"></div>
+            </article>
+            <article class="card" aria-labelledby="con-title">
+              <div class="card__head"><h3 class="card__title" id="con-title">Constructors' Championship</h3><span data-source="standings"></span></div>
+              <div id="constructor-board" aria-live="polite"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- E · NEXT GRAND PRIX -->
+        <section class="section reveal" id="next-gp" aria-labelledby="gp-title" style="scroll-margin-top:80px">
+          <div class="section__head">
+            <div><span class="section__eyebrow">03 · Upcoming round</span><h2 class="section__title" id="gp-title">Next Grand Prix</h2><p class="section__sub">Circuit, schedule and conditions for the next race weekend.</p></div>
+            <span data-source="race"></span>
+          </div>
+          <article class="card gp" id="gp-card" aria-busy="true"><div class="skeleton" style="height:480px;grid-column:1/-1"></div></article>
+        </section>
+
+        <!-- F · RACE INTELLIGENCE -->
+        <section class="section reveal" id="intelligence" aria-labelledby="intel-title" style="scroll-margin-top:80px">
+          <div class="section__head">
+            <div><span class="section__eyebrow">04 · Telemetry &amp; strategy</span><h2 class="section__title" id="intel-title">Race intelligence</h2><p class="section__sub">Four lenses on the race. Tyre and strategy figures are model estimates, not recorded results.</p></div>
+          </div>
+          <div class="intel">
+            <article class="card feature feature--tyre" id="feat-tyre" aria-labelledby="ft-title">
+              <div class="feature__head"><div><h3 id="ft-title">Tyre analytics</h3><p class="lede">How each compound loses pace as it ages, and when the stop window opens.</p></div><span class="feature__icon"><i data-lucide="circle-dot" class="i i-lg" aria-hidden="true"></i></span></div>
+              <div class="state" style="padding:var(--sp-6)"><div class="skeleton" style="width:100%;height:240px"></div></div>
+            </article>
+            <article class="card feature feature--weather" id="feat-weather" aria-labelledby="fw-title">
+              <div class="feature__head"><div><h3 id="fw-title">Weather intelligence</h3><p class="lede">Track and air conditions that move tyre temperature and pit timing.</p></div><span class="feature__icon"><i data-lucide="cloud-sun" class="i i-lg" aria-hidden="true"></i></span></div>
+              <div class="state" style="padding:var(--sp-6)"><div class="skeleton" style="width:100%;height:240px"></div></div>
+            </article>
+            <article class="card feature feature--perf" id="feat-perf" aria-labelledby="fp-title">
+              <div class="feature__head"><div><h3 id="fp-title">Driver performance</h3><p class="lede">Where one driver finds time on another, and who is steadier lap to lap.</p></div><span class="feature__icon"><i data-lucide="gauge" class="i i-lg" aria-hidden="true"></i></span></div>
+              <div class="state" style="padding:var(--sp-6)"><div class="skeleton" style="width:100%;height:240px"></div></div>
+            </article>
+            <article class="card feature feature--strat" id="feat-strat" aria-labelledby="fs-title">
+              <div class="feature__head"><div><h3 id="fs-title">Race strategy</h3><p class="lede">One-stop against two-stop, with undercut and overcut value.</p></div><span class="feature__icon"><i data-lucide="route" class="i i-lg" aria-hidden="true"></i></span></div>
+              <div class="state" style="padding:var(--sp-6)"><div class="skeleton" style="width:100%;height:240px"></div></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- G · PERFORMANCE SPOTLIGHT -->
+        <section class="section reveal" id="spotlight" aria-labelledby="spot-title" style="scroll-margin-top:80px">
+          <div class="section__head">
+            <div><span class="section__eyebrow">05 · Head-to-head</span><h2 class="section__title" id="spot-title">Performance spotlight</h2><p class="section__sub">Pick two drivers and compare pace, sectors and tyre stints.</p></div>
+            <span id="spot-source"></span>
+          </div>
+          <article class="card" id="spotlight-card" aria-busy="true"><div class="skeleton" style="height:520px"></div></article>
+        </section>
+
+      </div>
+    </main>
+
+    <footer id="footer-mount"></footer>
+  </div>
+
+  <script src="assets/vendor/chart.umd.js"></script>
+  <script src="assets/vendor/lucide.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

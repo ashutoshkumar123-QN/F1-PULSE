@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en" data-sidebar="expanded">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Live Timing — F1 PULSE</title>
+  <meta name="description" content="Timing tower with sectors, gaps, tyres and pit status.">
+  <meta name="theme-color" content="#101114">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23e10600'/%3E%3Cpath d='M5 15h5l3-7 4 12 3-5h4' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/dashboard.css">
+  <link rel="stylesheet" href="../css/responsive.css">
+  <script>
+    // Apply saved preferences before first paint to avoid a layout flash
+    try {
+      var s = localStorage.getItem('f1pulse.sidebar'); if (s) document.documentElement.dataset.sidebar = s;
+      var m = localStorage.getItem('f1pulse.motion'); if (m) document.documentElement.dataset.motion = m;
+    } catch (e) {}
+  </script>
+</head>
+<body data-page="timing" data-root="../">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="sidebar-mount"></div>
+  <div class="app">
+    <div id="header-mount"></div>
+    <main class="main" id="main" tabindex="-1">
+      <div class="container" id="page-content">
+        <!-- 4. Live Timing Page Header -->
+        <header class="champ-head">
+          <div class="champ-head__title-group">
+            <span class="section__eyebrow" id="timing-eyebrow">FIA Formula 1 World Championship</span>
+            <h1 id="timing-session-title">Live Timing &amp; Race Control</h1>
+            <p class="section__sub" id="timing-session-sub">Lusail International Circuit · Official broadcast telemetry feed.</p>
+          </div>
+          <div class="champ-head__controls">
+            <div class="champ-head__meta">
+              <span id="timing-source-pill"></span>
+              <span id="timing-updated-time"></span>
+            </div>
+            <label class="sr-only" for="timing-session-select">Select Session</label>
+            <select class="select" id="timing-session-select" aria-label="Select session"></select>
+            <button class="btn btn--ghost btn--sm" id="btn-manual-refresh" type="button" aria-label="Refresh timing data">
+              <i data-lucide="refresh-cw" class="i i-sm" aria-hidden="true"></i> Refresh
+            </button>
+          </div>
+        </header>
+
+        <!-- 10. Track Status & Session Summary Banner -->
+        <section class="section" aria-labelledby="status-banner-heading" style="padding-top:var(--sp-5)">
+          <h2 class="sr-only" id="status-banner-heading">Session Status and Conditions</h2>
+          <div class="timing-header-bar" id="timing-status-bar">
+            <div class="timing-header-bar__info">
+              <span class="timing-status-badge timing-status-badge--green" id="track-status-pill">
+                <span class="dot dot--live"></span> <span id="track-status-text">GREEN FLAG</span>
+              </span>
+              <span class="mono" style="font-size:var(--fs-sm);color:var(--text-primary)">
+                LAP <strong id="lap-counter">57 / 57</strong>
+              </span>
+              <span class="mono muted" style="font-size:var(--fs-xs)">
+                ELAPSED: <strong id="session-elapsed" style="color:var(--text-primary)">1:24:43</strong>
+              </span>
+            </div>
+            <div style="display:flex;align-items:center;gap:var(--sp-4);flex-wrap:wrap;font-size:var(--fs-xs)">
+              <span style="display:inline-flex;align-items:center;gap:6px">
+                <i data-lucide="zap" class="i i-sm" style="color:var(--sector-purple)" aria-hidden="true"></i>
+                FASTEST: <strong class="mono" id="fastest-lap-badge">NOR 1:24.580</strong>
+              </span>
+              <span style="display:inline-flex;align-items:center;gap:6px">
+                <i data-lucide="thermometer" class="i i-sm" aria-hidden="true"></i>
+                AIR: <strong class="mono" id="air-temp-badge">26°C</strong>
+              </span>
+              <span style="display:inline-flex;align-items:center;gap:6px">
+                <i data-lucide="sun" class="i i-sm" aria-hidden="true"></i>
+                TRACK: <strong class="mono" id="track-temp-badge">31°C</strong>
+              </span>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5. Timing Tower & Sector Performance Grid -->
+        <section class="section" id="timing-tower-section" aria-labelledby="tower-heading" style="padding-top:var(--sp-6)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Broadcast Classification</span>
+              <h2 class="section__title" id="tower-heading">Timing Tower</h2>
+              <p class="section__sub">Real-time driver positions, sector splits, interval gaps, and tyre stint metrics.</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:var(--sp-3)">
+              <div class="standings-search" style="min-width:240px">
+                <i data-lucide="search" class="i i-sm" aria-hidden="true"></i>
+                <input type="search" id="timing-search-input" placeholder="Search driver or team..." aria-label="Search timing tower">
+              </div>
+            </div>
+          </div>
+
+          <div class="timing-tower-wrap" id="timing-tower-container" aria-live="polite">
+            <div class="skeleton" style="height:480px;border-radius:0"></div>
+          </div>
+        </section>
+
+        <!-- 6, 7 & 8. Secondary Broadcast telemetry: Best Sectors, Tyres & Race Control -->
+        <section class="section" id="timing-secondary-section" aria-labelledby="secondary-heading" style="padding-top:var(--sp-7)">
+          <h2 class="sr-only" id="secondary-heading">Race Control and Performance Telemetry</h2>
+          <div class="grid-2">
+            <!-- Left: Sector Best & Tyre Strategy Matrix -->
+            <div style="display:flex;flex-direction:column;gap:var(--sp-5)">
+              <!-- Sector Session Best -->
+              <article class="card" style="padding:var(--sp-5)">
+                <div class="card__head" style="padding:0 0 var(--sp-3);border-bottom:1px solid var(--border-soft)">
+                  <h3 class="card__title">Session Best Sectors</h3>
+                  <span class="muted" style="font-size:var(--fs-xs)">Fastest overall driver per micro-sector</span>
+                </div>
+                <div class="best-sectors-grid" id="best-sectors-container" style="margin-top:var(--sp-4)">
+                  <div class="best-sector-cell skeleton" style="height:80px"></div>
+                  <div class="best-sector-cell skeleton" style="height:80px"></div>
+                  <div class="best-sector-cell skeleton" style="height:80px"></div>
+                </div>
+                <div style="display:flex;gap:var(--sp-4);margin-top:var(--sp-4);font-size:var(--fs-xs);color:var(--text-muted);flex-wrap:wrap">
+                  <span style="display:inline-flex;align-items:center;gap:6px"><span class="sector-tag sector-tag--purple">PURPLE</span> Session Best</span>
+                  <span style="display:inline-flex;align-items:center;gap:6px"><span class="sector-tag sector-tag--green">GREEN</span> Personal Best</span>
+                  <span style="display:inline-flex;align-items:center;gap:6px"><span class="sector-tag sector-tag--yellow">YELLOW</span> Standard Sector</span>
+                </div>
+              </article>
+
+              <!-- Tyre Stint Breakdown for Selected Driver -->
+              <article class="card" style="padding:var(--sp-5)">
+                <div class="card__head" style="padding:0 0 var(--sp-3);border-bottom:1px solid var(--border-soft)">
+                  <h3 class="card__title" id="selected-driver-tyre-title">Selected Driver Strategy</h3>
+                  <span class="muted" style="font-size:var(--fs-xs)">Click any driver in the timing tower to inspect</span>
+                </div>
+                <div id="selected-driver-strategy-box" style="margin-top:var(--sp-4)">
+                  <div class="skeleton" style="height:110px"></div>
+                </div>
+              </article>
+            </div>
+
+            <!-- Right: Race Control Event Feed -->
+            <article class="card" style="padding:var(--sp-5);display:flex;flex-direction:column">
+              <div class="card__head" style="padding:0 0 var(--sp-3);border-bottom:1px solid var(--border-soft);display:flex;justify-content:space-between;align-items:center">
+                <h3 class="card__title">Race Control Messages</h3>
+                <span class="pill pill--sample" style="font-size:10px">FIA Incident Feed</span>
+              </div>
+              <div class="rc-feed" id="race-control-feed" style="margin-top:var(--sp-4)">
+                <div class="skeleton" style="height:60px"></div>
+                <div class="skeleton" style="height:60px"></div>
+                <div class="skeleton" style="height:60px"></div>
+                <div class="skeleton" style="height:60px"></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- 9. Lap History & Telemetry Trace -->
+        <section class="section" id="lap-history-section" aria-labelledby="laps-heading" style="padding-top:var(--sp-7);padding-bottom:var(--sp-8)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Lap-by-Lap History</span>
+              <h2 class="section__title" id="laps-heading">Session Lap Telemetry</h2>
+              <p class="section__sub">Detailed lap times, compound stints and sector pacing for the selected driver.</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:var(--sp-3)">
+              <label class="sr-only" for="lap-driver-select">Select Driver</label>
+              <select class="select" id="lap-driver-select" aria-label="Select driver for lap history"></select>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <!-- Lap Progression Chart -->
+            <article class="card" style="padding:var(--sp-5);display:flex;flex-direction:column;justify-content:space-between">
+              <div class="card__head" style="padding:0 0 var(--sp-3);border-bottom:1px solid var(--border-soft)">
+                <h3 class="card__title">Stint Pace Chart</h3>
+                <span class="muted" style="font-size:var(--fs-xs)">Pit in/out laps filtered</span>
+              </div>
+              <div class="chart-box" style="height:320px;margin-top:var(--sp-3)">
+                <canvas id="timing-lap-chart" role="img" aria-label="Driver lap pace progression chart"></canvas>
+              </div>
+            </article>
+
+            <!-- Lap History Table -->
+            <article class="card" style="padding:var(--sp-5);display:flex;flex-direction:column">
+              <div class="card__head" style="padding:0 0 var(--sp-3);border-bottom:1px solid var(--border-soft)">
+                <h3 class="card__title">Lap Log Table</h3>
+                <span class="mono muted" style="font-size:var(--fs-xs)" id="lap-table-count">57 Laps</span>
+              </div>
+              <div style="max-height:320px;overflow-y:auto;margin-top:var(--sp-3)" id="timing-lap-table-wrap">
+                <div class="skeleton" style="height:260px"></div>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="footer-mount"></footer>
+  </div>
+  <script src="../assets/vendor/chart.umd.js"></script>
+  <script src="../assets/vendor/lucide.min.js"></script>
+  <script type="module" src="../js/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,171 @@
+/* ==========================================================================
+   F1 PULSE — Responsive rules
+   Desktop ≥1200 · Laptop/tablet landscape ≤1199 · Tablet ≤1023 · Phone ≤767
+   ========================================================================== */
+
+@media (max-width: 1359px) { .header__nav { display: none; } }
+
+@media (max-width: 1199px) {
+  .intel { gap: var(--sp-4); }
+  .feature { padding: var(--sp-5); }
+  .feature--tyre, .feature--weather, .feature--perf, .feature--strat { grid-column: span 6; }
+  .kpi-ribbon { grid-template-columns: repeat(2, 1fr); }
+  .kpi-cell:nth-child(3) { border-left: 0; border-top: 1px solid var(--border-soft); }
+  .kpi-cell:nth-child(4) { border-top: 1px solid var(--border-soft); }
+  .spotlight__body { grid-template-columns: minmax(0, 1fr); }
+  .spotlight__summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Tablet: sidebar becomes an off-canvas drawer */
+@media (max-width: 1023px) {
+  .app, html[data-sidebar="collapsed"] .app { padding-left: 0; }
+  .sidebar { transform: translateX(-100%); width: var(--sidebar-w) !important; box-shadow: var(--shadow-pop); }
+  html[data-drawer="open"] .sidebar { transform: none; }
+  html[data-sidebar="collapsed"] .nav-item__text,
+  html[data-sidebar="collapsed"] .logo__word,
+  html[data-sidebar="collapsed"] .sidebar__label { opacity: 1; width: auto; pointer-events: auto; }
+  html[data-sidebar="collapsed"] .nav-item { justify-content: flex-start; padding: 0 12px; }
+  html[data-sidebar="collapsed"] .sidebar__brand { padding: 0 22px; justify-content: flex-start; }
+  html[data-sidebar="collapsed"] .nav-item[data-tip]::after { display: none; }
+  .sidebar__collapse { display: none; }
+  .scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: calc(var(--z-sidebar) - 1); opacity: 0; pointer-events: none; transition: opacity var(--dur); }
+  html[data-drawer="open"] .scrim { opacity: 1; pointer-events: auto; }
+  .header__menu { display: inline-grid; }
+  .header__brand { display: inline-flex; }
+
+  .grid-4 { grid-template-columns: repeat(2, 1fr); }
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
+  .gp { grid-template-columns: minmax(0, 1fr); }
+  .gp__map { border-right: 0; border-bottom: 1px solid var(--border-soft); min-height: 290px; }
+  .intel { grid-template-columns: minmax(0, 1fr); }
+  .feature--tyre, .feature--weather, .feature--perf, .feature--strat { grid-column: span 1; }
+  .footer__grid { grid-template-columns: repeat(2, 1fr); }
+  .hero { min-height: 600px; }
+  .hero__shade { background: linear-gradient(90deg, rgba(11, 12, 14, 0.95) 0%, rgba(11, 12, 14, 0.65) 100%), linear-gradient(0deg, var(--bg-primary) 0%, transparent 32%); }
+}
+
+@media (min-width: 1024px) { .scrim { display: none; } }
+
+/* Phone */
+@media (max-width: 767px) {
+  :root { --fs-xl: 1.4rem; --fs-2xl: 1.8rem; }
+  .section { padding-top: var(--sp-7); }
+  .header { gap: var(--sp-2); }
+  .header .season-select { display: none; }
+  .header .pill--status .pill__text { display: none; }
+  .header .pill--status { padding: 0 9px; }
+  .hero { min-height: 0; }
+  .hero__photo { object-position: 62% 45%; }
+  .hero__shade {
+    background:
+      linear-gradient(180deg, rgba(11, 12, 14, 0.78) 0%, rgba(11, 12, 14, 0.72) 55%, var(--bg-primary) 100%);
+  }
+  .hero__inner { padding-top: var(--sp-8); padding-bottom: var(--sp-5); }
+  .hero__cta .btn { flex: 1 1 100%; }
+  .hero__strip { flex-direction: column; }
+  .hero__strip > div + div { border-left: 0; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+  .kpi-ribbon { grid-template-columns: minmax(0, 1fr); }
+  .kpi-cell { padding: var(--sp-4); }
+  .kpi-cell + .kpi-cell { border-left: 0; border-top: 1px solid var(--border-soft); }
+  .grid-4 { gap: var(--sp-3); }
+  .stat { padding: var(--sp-4); }
+  .stat__label { font-size: var(--fs-xs); }
+  .board__row { padding: 12px var(--sp-4); gap: var(--sp-2); grid-template-columns: 24px 4px minmax(0, 1fr) auto auto; }
+  .board__row .board__wins { display: none; }
+  .board--teams .board__row { grid-template-columns: 24px 4px minmax(0, 1fr) auto; }
+  .board--teams .board__row .board__wins { display: none; }
+  .board__cols { display: none; }
+  .gp__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gp__info, .gp__map { padding: var(--sp-4); }
+  .gp__weather-block { flex-direction: column; align-items: flex-start; gap: var(--sp-2); }
+  .countdown > div { min-width: 0; flex: 1; padding: 8px; }
+  .compound-list { grid-template-columns: minmax(0, 1fr); }
+  .compound { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--sp-3); }
+  .compound strong { margin: 0; }
+  .feature { padding: var(--sp-4); }
+  .gauge-grid { gap: var(--sp-2); }
+  .mini-stats { grid-template-columns: minmax(0, 1fr); }
+  .spotlight__controls { padding: var(--sp-4); gap: var(--sp-3); }
+  .spotlight__controls .field { flex: 1 1 40%; }
+  .spotlight__controls .select { width: 100%; }
+  .btn-swap { margin-top: 18px; }
+  .spotlight__controls .tabs { margin-left: 0; width: 100%; }
+  .spotlight__body { padding: var(--sp-4); }
+  .spotlight__summary { grid-template-columns: minmax(0, 1fr); }
+  .chart-box--tall { height: 260px; }
+  .footer__grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-5); }
+  .toast-region { left: 16px; right: 16px; }
+  .overlay { padding-top: 8vh; }
+  .btn { height: 52px; }
+  .icon-btn { width: 44px; height: 44px; }
+}
+
+/* Phase 2: Championship Page Responsive */
+@media (max-width: 1023px) {
+  .podium-battle {
+    grid-template-columns: 1fr;
+  }
+  .podium-card--p1 {
+    order: -1;
+  }
+  .champ-stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 767px) {
+  .champ-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .champ-head__controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .standings-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .standings-search {
+    width: 100%;
+  }
+  .champ-stats-grid {
+    grid-template-columns: 1fr;
+  }
+  .champ-table .pts-meter-cell {
+    display: none;
+  }
+}
+
+/* Phase 3: Driver Analytics Responsive */
+@media (max-width: 1023px) {
+  .driver-hero-grid {
+    grid-template-columns: 1fr;
+  }
+  .driver-metrics-ribbon {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .consistency-stat-grid {
+    grid-template-columns: 1fr;
+  }
+  .best-sectors-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  .driver-selector-bar__top {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .driver-metrics-ribbon {
+    grid-template-columns: 1fr;
+  }
+  .driver-meta-grid {
+    grid-template-columns: 1fr;
+  }
+  .timing-header-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
