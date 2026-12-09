@@ -21,6 +21,7 @@ import * as api from '../api.js';
 import { teamOf } from '../api.js';
 import { fmtLap } from '../data/model.js';
 import { makeChart, lineChart, chartAxis, baseOptions } from '../components/charts.js';
+import { createLatestRequestTracker } from '../data/sessionMatch.js';
 import { $, $$, esc, icon, refreshIcons, sourcePill, renderError } from '../utils.js';
 
 // State
@@ -36,18 +37,184 @@ let sortState = {
 };
 let lapChartInstance = null;
 
-// Controlled Polling State
+// Controlled Polling & Latest-Request-Wins State
 let pollingTimer = null;
-let isFetchingFeed = false;
+let timingAbortController = null;
+const timingRequestTracker = createLatestRequestTracker();
 const POLLING_INTERVAL_MS = 8000;
 
-function getCurrentSessionStatus() {
-  const s = availableSessions.find(x => String(x.sessionKey) === String(selectedSessionKey));
-  return s?.status || 'Archived';
+// Countdown, Session State and Display Mode
+let countdownTimer = null;
+let showCompletedTelemetry = false;
+let currentSessionState = 'live'; // 'live' | 'upcoming' | 'completed' | 'standby' | 'unavailable'
+
+function getCurrentSession() {
+  return availableSessions.find(x => String(x.sessionKey) === String(selectedSessionKey)) || null;
+}
+
+function hasValidDriverData(drivers) {
+  if (!drivers || !Array.isArray(drivers) || drivers.length === 0) return false;
+  return drivers.some(d => d && (d.position != null || d.lap != null || d.lastLapSec != null));
+}
+
+function resolveSessionState(session, feed) {
+  if (!session && !feed) return 'unavailable';
+
+  const status = (session?.status || feed?.session?.status || '').trim().toLowerCase();
+  const dateStart = session?.dateStart || feed?.session?.dateStart;
+  const dateEnd = session?.dateEnd || feed?.session?.dateEnd;
+  const now = Date.now();
+  const startMs = dateStart ? new Date(dateStart).getTime() : null;
+  const endMs = dateEnd ? new Date(dateEnd).getTime() : null;
+
+  const hasDrivers = hasValidDriverData(feed?.drivers);
+
+  if (status === 'live') {
+    return hasDrivers ? 'live' : 'standby';
+  }
+  if (status === 'upcoming') {
+    return 'upcoming';
+  }
+  if (status === 'completed' || status === 'archived' || status === 'chequered flag' || status === 'finished') {
+    return 'completed';
+  }
+
+  // Fall back to timestamp checks
+  if (startMs && now < startMs) {
+    return 'upcoming';
+  }
+  if (endMs && now > endMs) {
+    return 'completed';
+  }
+  if (startMs && endMs && startMs <= now && now <= endMs) {
+    return hasDrivers ? 'live' : 'standby';
+  }
+  if (startMs && now >= startMs && !endMs) {
+    return 'completed';
+  }
+
+  if (hasDrivers) {
+    return 'completed';
+  }
+
+  return 'unavailable';
 }
 
 function isLiveSession() {
-  return getCurrentSessionStatus().toLowerCase() === 'live';
+  return currentSessionState === 'live' || currentSessionState === 'standby';
+}
+
+function stopCountdown() {
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+}
+
+function startCountdown(targetIso, onZeroCallback) {
+  stopCountdown();
+  if (!targetIso) return;
+
+  const targetMs = new Date(targetIso).getTime();
+  if (Number.isNaN(targetMs)) return;
+
+  const updateDisplay = () => {
+    const now = Date.now();
+    const remainingMs = Math.max(0, targetMs - now);
+
+    const totalSeconds = Math.floor(remainingMs / 1000);
+    const days = Math.floor(totalSeconds / 86400);
+    const hours = Math.floor((totalSeconds % 86400) / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    const dEl = $('#cd-days');
+    const hEl = $('#cd-hours');
+    const mEl = $('#cd-mins');
+    const sEl = $('#cd-secs');
+
+    if (dEl) dEl.textContent = String(days).padStart(2, '0');
+    if (hEl) hEl.textContent = String(hours).padStart(2, '0');
+    if (mEl) mEl.textContent = String(minutes).padStart(2, '0');
+    if (sEl) sEl.textContent = String(seconds).padStart(2, '0');
+
+    if (remainingMs <= 0) {
+      stopCountdown();
+      if (typeof onZeroCallback === 'function') {
+        onZeroCallback();
+      }
+    }
+  };
+
+  updateDisplay();
+  countdownTimer = setInterval(updateDisplay, 1000);
+}
+
+function fmtScheduledLocalTime(isoStr, tz, gmtOffset) {
+  if (!isoStr) return 'TBA';
+  try {
+    const d = new Date(isoStr);
+    const opts = { hour: '2-digit', minute: '2-digit', hour12: false };
+    if (tz) {
+      try {
+        opts.timeZone = tz;
+        const timeStr = new Intl.DateTimeFormat([], opts).format(d);
+        return `${timeStr} (${tz})`;
+      } catch {}
+    }
+    const timeStr = new Intl.DateTimeFormat([], opts).format(d);
+    const offsetLabel = gmtOffset ? `UTC${gmtOffset}` : 'UTC';
+    return `${timeStr} (${offsetLabel})`;
+  } catch {
+    return isoStr.includes('T') ? isoStr.split('T')[1].slice(0, 5) : isoStr;
+  }
+}
+
+function fmtScheduledDate(isoStr, tz) {
+  if (!isoStr) return 'TBA';
+  try {
+    const d = new Date(isoStr);
+    const opts = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+    if (tz) {
+      try { opts.timeZone = tz; } catch {}
+    }
+    return new Intl.DateTimeFormat([], opts).format(d);
+  } catch {
+    return isoStr.split('T')[0];
+  }
+}
+
+function getUserLocalTime(isoStr) {
+  if (!isoStr) return '';
+  try {
+    const d = new Date(isoStr);
+    const dateStr = d.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
+    const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });
+    return `Your local time: ${dateStr}, ${timeStr}`;
+  } catch {
+    return '';
+  }
+}
+
+function setTelemetrySectionsVisible(visible) {
+  const sec2 = $('#timing-secondary-section');
+  const sec3 = $('#lap-history-section');
+  const searchWrap = $('#timing-search-input')?.closest('.standings-search');
+  const towerHead = $('#timing-tower-section .section__head');
+
+  if (sec2) sec2.style.display = visible ? '' : 'none';
+  if (sec3) sec3.style.display = visible ? '' : 'none';
+  if (searchWrap) searchWrap.style.display = visible ? '' : 'none';
+  if (towerHead) {
+    const heading = $('#tower-heading');
+    const sub = $('#timing-tower-section .section__sub');
+    if (heading) heading.textContent = visible ? 'Timing Tower' : 'Session Status & Countdown';
+    if (sub) {
+      sub.textContent = visible
+        ? 'Real-time driver positions, sector splits, interval gaps, and tyre stint metrics.'
+        : 'Official event schedule and real-time countdown to the next Grand Prix.';
+    }
+  }
 }
 
 function startPolling() {
@@ -55,8 +222,7 @@ function startPolling() {
   if (!isLiveSession()) return;
 
   pollingTimer = setInterval(async () => {
-    if (document.hidden) return;
-    if (isFetchingFeed) return;
+    if (document.hidden || !isLiveSession()) return;
     await loadTimingFeed({ silent: true });
   }, POLLING_INTERVAL_MS);
 }
@@ -93,6 +259,23 @@ function tyreBadge(compound, age) {
   return `<span style="display:inline-flex;align-items:center;gap:6px"><span class="tyre-pill tyre-pill--${compound}">${compound}</span> <small class="mono muted">L${age || 0}</small></span>`;
 }
 
+function statusBadge(d) {
+  const status = (d.pitStatus || '').toUpperCase();
+  if (status === 'IN PIT' || d.inPit) {
+    return '<span class="pill pill--sample" style="font-size:10px;padding:1px 6px">PIT</span>';
+  }
+  if (status === 'RETIRED' || d.retired) {
+    return '<span class="muted" style="font-size:var(--fs-xs)">OUT</span>';
+  }
+  if (status === 'FINISHED') {
+    return '<span class="pill" style="font-size:10px;padding:1px 6px;border-color:var(--border-subtle);color:var(--text-secondary)">FINISHED</span>';
+  }
+  if (status === 'ON TRACK') {
+    return '<span class="mono muted" style="font-size:var(--fs-xs)">TRACK</span>';
+  }
+  return '<span class="mono muted" style="font-size:var(--fs-xs)">UNKNOWN</span>';
+}
+
 // ===========================================================================
 // Session Selector & Header
 // ===========================================================================
@@ -116,9 +299,21 @@ async function initSessionSelector() {
 
     sel.addEventListener('change', async () => {
       selectedSessionKey = sel.value;
+      showCompletedTelemetry = true;
+      stopCountdown();
       stopPolling();
+
+      // Immediately synchronize header to the selected session
+      const selSession = getCurrentSession();
+      if (selSession) {
+        const initialState = selSession.status?.toLowerCase() === 'upcoming' ? 'upcoming' : 'completed';
+        renderSessionBanner(selSession, null, initialState);
+      }
+
       await loadTimingFeed({ silent: false });
-      startPolling();
+      if (isLiveSession()) {
+        startPolling();
+      }
     });
   } catch (err) {
     console.error('Failed to load timing sessions', err);
@@ -139,39 +334,146 @@ function updateHeaderMeta(meta) {
 // ===========================================================================
 // Track Status & Session Summary Banner
 // ===========================================================================
-function renderSessionBanner(session) {
-  if (!session) return;
+function renderSessionBanner(selectedSession, feedSession = null, state = 'live') {
+  // Support legacy two-argument call: renderSessionBanner(session, state)
+  if (typeof feedSession === 'string') {
+    state = feedSession;
+    feedSession = null;
+  }
+  if (!selectedSession && !feedSession) return;
 
-  $('#timing-session-title').textContent = session.sessionName || 'Session Details';
-  $('#timing-session-sub').textContent = `${session.circuitName || 'Formula 1 Circuit'} · Official session telemetry.`;
+  const sTitle = selectedSession?.sessionName || feedSession?.sessionName || 'Session Details';
+  const cTitle = selectedSession?.circuitName || selectedSession?.circuitShort || feedSession?.circuitName || 'Formula 1 Circuit';
+  const country = selectedSession?.country || feedSession?.country || '';
 
-  const curLap = session.currentLap != null ? session.currentLap : '—';
-  const totLaps = session.totalLaps != null ? session.totalLaps : 'N/A';
-  $('#lap-counter').textContent = totLaps !== 'N/A' ? `${curLap} / ${totLaps}` : (curLap !== '—' ? `Lap ${curLap}` : 'N/A');
-  $('#session-elapsed').textContent = session.elapsedTime || 'N/A';
+  const titleText = country ? `${country} — ${sTitle}` : sTitle;
+  $('#timing-session-title').textContent = titleText;
+
+  let subtitleContext = '';
+  if (state === 'live') {
+    subtitleContext = 'Official live broadcast telemetry.';
+  } else if (state === 'upcoming') {
+    subtitleContext = 'Scheduled championship event.';
+  } else if (state === 'completed') {
+    subtitleContext = 'Official session archive.';
+  } else {
+    subtitleContext = 'Session telemetry unavailable.';
+  }
+  $('#timing-session-sub').textContent = `${cTitle} · ${subtitleContext}`;
+
+  const statusPill = $('#track-status-pill');
+  const statusText = $('#track-status-text');
+  const lastRecWrap = $('#last-recorded-lap-wrap');
+  const lastRecEl = $('#last-recorded-lap');
+
+  const setLastRecorded = (val) => {
+    if (!lastRecWrap || !lastRecEl) return;
+    if (val != null && !Number.isNaN(Number(val))) {
+      lastRecWrap.hidden = false;
+      lastRecEl.textContent = `Lap ${Number(val)}`;
+    } else {
+      lastRecWrap.hidden = true;
+      lastRecEl.textContent = 'N/A';
+    }
+  };
+
+  if (state === 'upcoming') {
+    if (statusPill) {
+      statusPill.className = 'timing-status-badge timing-status-badge--unknown';
+      statusPill.innerHTML = '<span class="dot dot--idle"></span> <span id="track-status-text">UPCOMING SESSION</span>';
+    }
+    $('#lap-counter').textContent = '—';
+    setLastRecorded(null);
+    $('#session-elapsed').textContent = 'Not Started';
+    $('#fastest-lap-badge').textContent = 'Pending';
+    $('#air-temp-badge').textContent = '—';
+    $('#track-temp-badge').textContent = '—';
+    return;
+  }
+
+  if (state === 'completed') {
+    if (statusPill) {
+      statusPill.className = 'timing-status-badge timing-status-badge--chequered';
+      statusPill.innerHTML = '<span class="dot"></span> <span id="track-status-text">SESSION COMPLETED</span>';
+    }
+    const session = feedSession || selectedSession || {};
+    const scheduledRaw = session.scheduledLaps ?? session.totalLaps;
+    const scheduled = (scheduledRaw != null && Number(scheduledRaw) > 0) ? Number(scheduledRaw) : null;
+    const recordedRaw = session.lastRecordedLap ?? session.currentLap;
+    const recorded = (recordedRaw != null && !Number.isNaN(Number(recordedRaw)) && Number(recordedRaw) > 0) ? Number(recordedRaw) : null;
+
+    if (scheduled != null) {
+      const cur = recorded != null ? Math.min(recorded, scheduled) : scheduled;
+      $('#lap-counter').textContent = `${cur} / ${scheduled} Laps`;
+    } else if (session.sessionType === 'Qualifying') {
+      $('#lap-counter').textContent = 'Final';
+    } else {
+      $('#lap-counter').textContent = 'N/A';
+    }
+    setLastRecorded(recorded);
+    $('#session-elapsed').textContent = session.elapsedTime || 'Finished';
+    $('#fastest-lap-badge').textContent = (session.fastestDriver && session.fastestLapTime) ? `${session.fastestDriver} ${session.fastestLapTime}` : 'Recorded';
+    $('#air-temp-badge').textContent = session.airTemp != null ? `${session.airTemp}°C` : '—';
+    $('#track-temp-badge').textContent = session.trackTemp != null ? `${session.trackTemp}°C` : '—';
+    return;
+  }
+
+  if (state === 'unavailable') {
+    if (statusPill) {
+      statusPill.className = 'timing-status-badge timing-status-badge--unknown';
+      statusPill.innerHTML = '<span class="dot dot--idle"></span> <span id="track-status-text">DATA UNAVAILABLE</span>';
+    }
+    $('#lap-counter').textContent = '—';
+    setLastRecorded(null);
+    $('#session-elapsed').textContent = 'Unavailable';
+    $('#fastest-lap-badge').textContent = '—';
+    $('#air-temp-badge').textContent = '—';
+    $('#track-temp-badge').textContent = '—';
+    return;
+  }
+
+  // Live or Standby state
+  const session = feedSession || selectedSession || {};
+  const scheduledRaw = session.scheduledLaps ?? session.totalLaps;
+  const scheduled = (scheduledRaw != null && Number(scheduledRaw) > 0) ? Number(scheduledRaw) : null;
+  const recordedRaw = session.lastRecordedLap ?? session.currentLap;
+  const recorded = (recordedRaw != null && !Number.isNaN(Number(recordedRaw)) && Number(recordedRaw) > 0) ? Number(recordedRaw) : null;
+  const cur = (session.currentLap != null && !Number.isNaN(Number(session.currentLap))) ? Number(session.currentLap) : recorded;
+
+  if (scheduled != null && cur != null) {
+    $('#lap-counter').textContent = `Lap ${cur} / ${scheduled}`;
+  } else if (scheduled != null) {
+    $('#lap-counter').textContent = `${scheduled} Laps`;
+  } else {
+    $('#lap-counter').textContent = 'N/A';
+  }
+  setLastRecorded(recorded);
+  $('#session-elapsed').textContent = session.elapsedTime || 'Live';
   $('#fastest-lap-badge').textContent = (session.fastestDriver && session.fastestLapTime) ? `${session.fastestDriver} ${session.fastestLapTime}` : 'N/A';
   $('#air-temp-badge').textContent = session.airTemp != null ? `${session.airTemp}°C` : 'N/A';
   $('#track-temp-badge').textContent = session.trackTemp != null ? `${session.trackTemp}°C` : 'N/A';
 
-  const statusPill = $('#track-status-pill');
-  const statusText = $('#track-status-text');
-
   if (statusPill && statusText) {
-    const rawStatus = (session.trackStatus || 'Unknown').trim();
+    const rawStatus = (session.trackStatus || 'Live').trim();
     statusText.textContent = rawStatus.toUpperCase();
     statusPill.className = 'timing-status-badge';
 
     const sLower = rawStatus.toLowerCase();
     if (sLower.includes('green') || sLower.includes('clear')) {
       statusPill.classList.add('timing-status-badge--green');
+      statusPill.innerHTML = '<span class="dot dot--live"></span> <span id="track-status-text">GREEN FLAG</span>';
     } else if (sLower.includes('yellow') || sLower.includes('vsc') || sLower.includes('safety car')) {
       statusPill.classList.add('timing-status-badge--yellow');
+      statusPill.innerHTML = '<span class="dot dot--live"></span> <span id="track-status-text">' + esc(rawStatus.toUpperCase()) + '</span>';
     } else if (sLower.includes('red')) {
       statusPill.classList.add('timing-status-badge--red');
+      statusPill.innerHTML = '<span class="dot dot--live"></span> <span id="track-status-text">RED FLAG</span>';
     } else if (sLower.includes('chequered')) {
       statusPill.classList.add('timing-status-badge--chequered');
+      statusPill.innerHTML = '<span class="dot"></span> <span id="track-status-text">CHEQUERED FLAG</span>';
     } else {
-      statusPill.classList.add('timing-status-badge--unknown');
+      statusPill.classList.add('timing-status-badge--green');
+      statusPill.innerHTML = '<span class="dot dot--live"></span> <span id="track-status-text">LIVE SESSION</span>';
     }
   }
 }
@@ -238,7 +540,7 @@ function filterAndSortDrivers(drivers) {
   return list;
 }
 
-function renderTimingTower(drivers) {
+function renderTimingTower(drivers, options = {}) {
   const container = $('#timing-tower-container');
   if (!container) return;
 
@@ -251,6 +553,7 @@ function renderTimingTower(drivers) {
 
   if (!filtered.length) {
     container.innerHTML = `
+      ${options.bannerHtml || ''}
       <div class="state" style="padding:var(--sp-7)">
         ${icon('search-x')}
         <h3>No drivers found</h3>
@@ -262,6 +565,7 @@ function renderTimingTower(drivers) {
   }
 
   container.innerHTML = `
+    ${options.bannerHtml || ''}
     <table class="timing-table" aria-label="Formula 1 Broadcast Timing Tower">
       <thead>
         <tr>
@@ -289,27 +593,27 @@ function renderTimingTower(drivers) {
 
           return `
             <tr class="${isP1 ? 'is-leader' : ''} ${isSelected ? 'is-selected' : ''} ${isRet ? 'is-retired' : ''}" data-driver="${d.code}">
-              <td class="tc mono" style="font-weight:700;${isP1 ? 'color:var(--red)' : ''}">${d.position}</td>
-              <td class="tc mono muted">${d.number}</td>
+              <td class="tc mono" style="font-weight:700;${isP1 ? 'color:var(--red)' : ''}">${d.position != null ? d.position : '—'}</td>
+              <td class="tc mono muted">${d.number != null ? d.number : '—'}</td>
               <td class="tl" style="font-weight:600">
                 <span style="display:inline-flex;align-items:center;gap:6px">
-                  <span class="team-bar" style="--team:${d.teamColor};height:18px"></span>
-                  <strong>${d.code}</strong>
-                  <span class="muted" style="font-weight:400;font-size:var(--fs-xs)">${esc(d.name.split(' ').pop())}</span>
+                  <span class="team-bar" style="--team:${d.teamColor || '#808080'};height:18px"></span>
+                  <strong>${esc(d.code || '—')}</strong>
+                  <span class="muted" style="font-weight:400;font-size:var(--fs-xs)">${esc((d.name || '').split(' ').pop())}</span>
                 </span>
               </td>
-              <td class="tl muted" style="font-size:var(--fs-xs)">${esc(d.teamName)}</td>
-              <td class="tc mono">${d.lap}</td>
-              <td class="mono font-bold" style="${isP1 ? 'color:#fff' : ''}">${d.lastLap}</td>
+              <td class="tl muted" style="font-size:var(--fs-xs)">${esc(d.teamName || '—')}</td>
+              <td class="tc mono">${d.lap != null ? d.lap : '—'}</td>
+              <td class="mono font-bold" style="${isP1 ? 'color:#fff' : ''}">${d.lastLap || '—'}</td>
               <td class="tc">${sectorBadge(d.s1, d.s1Status)}</td>
               <td class="tc">${sectorBadge(d.s2, d.s2Status)}</td>
               <td class="tc">${sectorBadge(d.s3, d.s3Status)}</td>
-              <td class="mono font-bold" style="font-size:var(--fs-xs)">${d.gap}</td>
-              <td class="mono muted" style="font-size:var(--fs-xs)">${d.interval}</td>
+              <td class="mono font-bold" style="font-size:var(--fs-xs)">${d.gap || '—'}</td>
+              <td class="mono muted" style="font-size:var(--fs-xs)">${d.interval || '—'}</td>
               <td class="tc">${tyreBadge(d.compound, d.tyreAge)}</td>
-              <td class="tc mono">${d.pitCount}</td>
+              <td class="tc mono">${d.pitCount != null ? d.pitCount : '—'}</td>
               <td class="tc">
-                ${d.inPit ? '<span class="pill pill--sample" style="font-size:10px;padding:1px 6px">PIT</span>' : (isRet ? '<span class="muted" style="font-size:var(--fs-xs)">OUT</span>' : '<span class="mono muted" style="font-size:var(--fs-xs)">TRACK</span>')}
+                ${statusBadge(d)}
               </td>
             </tr>
           `;
@@ -343,7 +647,7 @@ function renderTimingTower(drivers) {
         sortState.column = col;
         sortState.ascending = col === 'position' || col === 'driver';
       }
-      renderTimingTower(drivers);
+      renderTimingTower(drivers, options);
     });
   });
 }
@@ -499,7 +803,7 @@ async function updateSelectedDriverTelemetry() {
               <td class="tc mono font-bold">${l.lap}</td>
               <td class="mono">${l.time ? fmtLap(l.time) : '<span class="muted">PIT IN/OUT</span>'}</td>
               <td class="tc"><span class="tyre-pill tyre-pill--${l.compound}">${l.compound}</span></td>
-              <td class="tc mono">${l.tyreAge}</td>
+              <td class="tc mono">${l.tyreAge != null ? esc(l.tyreAge) : 'N/A'}</td>
               <td class="tc">${l.pit ? '<span class="pill pill--sample" style="font-size:9px;padding:0 4px">PIT</span>' : '<span class="muted">CLEAN</span>'}</td>
             </tr>
           `).join('')}
@@ -562,11 +866,400 @@ function initLapDriverSelect(drivers) {
 }
 
 // ===========================================================================
+// Empty State & Countdown Renderers
+// ===========================================================================
+async function resolveUpcomingTarget(selectedSession) {
+  // If selected session itself has a future dateStart, use it
+  if (selectedSession?.dateStart && new Date(selectedSession.dateStart).getTime() > Date.now()) {
+    let raceName = selectedSession.sessionName === 'Race'
+      ? `${selectedSession.year || 2026} ${selectedSession.country || selectedSession.circuitName || ''} Grand Prix`
+      : `${selectedSession.year || 2026} ${selectedSession.country || ''} — ${selectedSession.sessionName}`;
+    if (raceName.toLowerCase().includes('united arab emirates')) {
+      raceName = `${selectedSession.year || 2026} Abu Dhabi Grand Prix`;
+    }
+    return {
+      name: raceName,
+      circuit: selectedSession.circuitName || 'Formula 1 Circuit',
+      country: selectedSession.country || '',
+      raceDate: selectedSession.dateStart,
+      timezone: selectedSession.country?.toLowerCase().includes('emirates') ? 'Asia/Dubai' : null,
+      gmtOffset: selectedSession.gmtOffset || null,
+    };
+  }
+
+  // Otherwise retrieve next race from calendar API
+  try {
+    const res = await api.getNextRace();
+    if (res?.data?.raceDate) {
+      return {
+        name: res.data.name,
+        circuit: res.data.circuit,
+        country: res.data.country,
+        raceDate: res.data.raceDate,
+        timezone: res.data.timezone || null,
+        gmtOffset: null,
+      };
+    }
+  } catch (e) {
+    console.warn('Could not fetch next race schedule', e);
+  }
+  return null;
+}
+
+async function renderUpcomingState(selectedSession, feed) {
+  stopCountdown();
+  const container = $('#timing-tower-container');
+  if (!container) return;
+
+  const target = await resolveUpcomingTarget(selectedSession);
+  if (!target || !target.raceDate) {
+    renderScheduleUnavailable();
+    return;
+  }
+
+  const formattedDate = fmtScheduledDate(target.raceDate, target.timezone);
+  const scheduledTime = fmtScheduledLocalTime(target.raceDate, target.timezone, target.gmtOffset);
+  const localFootnote = getUserLocalTime(target.raceDate);
+
+  container.innerHTML = `
+    <div class="timing-empty-state">
+      <div class="timing-empty-state__badge">
+        <span class="dot dot--idle"></span> NO LIVE RACE SESSION
+      </div>
+      <p class="timing-empty-state__tagline">The grid is quiet. The next race is approaching.</p>
+
+      <div class="timing-empty-card">
+        <div class="timing-empty-card__meta">
+          <span class="section__eyebrow" style="margin-bottom:2px">NEXT RACE</span>
+          <h2 class="timing-empty-card__title">${esc(target.name)}</h2>
+          <div class="timing-empty-card__details">
+            <span>${icon('map-pin', 'i-sm')} ${esc(target.circuit)}${target.country ? ` · ${esc(target.country)}` : ''}</span>
+            <span>${icon('calendar', 'i-sm')} ${esc(formattedDate)}</span>
+            <span>${icon('clock', 'i-sm')} Scheduled: <strong>${esc(scheduledTime)}</strong></span>
+          </div>
+        </div>
+
+        <div class="timing-countdown-wrap">
+          <span class="timing-countdown-label">RACE STARTS IN</span>
+          <div class="timing-countdown-grid" id="race-countdown-timer" role="timer" aria-live="polite">
+            <div class="timing-countdown-block">
+              <span class="timing-countdown-val" id="cd-days">00</span>
+              <span class="timing-countdown-unit">DAYS</span>
+            </div>
+            <span class="timing-countdown-colon">:</span>
+            <div class="timing-countdown-block">
+              <span class="timing-countdown-val" id="cd-hours">00</span>
+              <span class="timing-countdown-unit">HOURS</span>
+            </div>
+            <span class="timing-countdown-colon">:</span>
+            <div class="timing-countdown-block">
+              <span class="timing-countdown-val" id="cd-mins">00</span>
+              <span class="timing-countdown-unit">MINUTES</span>
+            </div>
+            <span class="timing-countdown-colon">:</span>
+            <div class="timing-countdown-block">
+              <span class="timing-countdown-val" id="cd-secs">00</span>
+              <span class="timing-countdown-unit">SECONDS</span>
+            </div>
+          </div>
+          ${localFootnote ? `<p class="timing-countdown-footnote">${esc(localFootnote)}</p>` : ''}
+        </div>
+
+        <div class="timing-empty-actions">
+          <button class="btn btn--secondary btn--sm" id="btn-recheck-countdown">
+            ${icon('refresh-cw', 'i-sm')} Recheck Track Status
+          </button>
+          <a href="../index.html" class="btn btn--ghost btn--sm">
+            ${icon('calendar', 'i-sm')} View 2026 Race Calendar
+          </a>
+        </div>
+      </div>
+    </div>
+  `;
+  refreshIcons();
+
+  $('#btn-recheck-countdown')?.addEventListener('click', async () => {
+    await loadTimingFeed({ silent: false });
+  });
+
+  startCountdown(target.raceDate, async () => {
+    await loadTimingFeed({ silent: false });
+  });
+}
+
+async function renderCompletedState(selectedSession, feed) {
+  stopCountdown();
+  const container = $('#timing-tower-container');
+  if (!container) return;
+
+  // Retrieve next upcoming race
+  let nextRace = null;
+  try {
+    const res = await api.getNextRace();
+    if (res?.data?.raceDate && new Date(res.data.raceDate).getTime() > Date.now()) {
+      nextRace = res.data;
+    }
+  } catch (e) {
+    console.warn('Failed to retrieve next race for completed state', e);
+  }
+
+  const hasTelemetry = hasValidDriverData(feed?.drivers);
+
+  let nextRaceMarkup = '';
+  if (nextRace && nextRace.raceDate) {
+    const formattedDate = fmtScheduledDate(nextRace.raceDate, nextRace.timezone);
+    const scheduledTime = fmtScheduledLocalTime(nextRace.raceDate, nextRace.timezone);
+    const localFootnote = getUserLocalTime(nextRace.raceDate);
+
+    nextRaceMarkup = `
+      <div class="timing-empty-card">
+        <div class="timing-empty-card__meta">
+          <span class="section__eyebrow" style="margin-bottom:2px">NEXT GRAND PRIX</span>
+          <h2 class="timing-empty-card__title">${esc(nextRace.name)}</h2>
+          <div class="timing-empty-card__details">
+            <span>${icon('map-pin', 'i-sm')} ${esc(nextRace.circuit)}${nextRace.country ? ` · ${esc(nextRace.country)}` : ''}</span>
+            <span>${icon('calendar', 'i-sm')} ${esc(formattedDate)}</span>
+            <span>${icon('clock', 'i-sm')} Scheduled: <strong>${esc(scheduledTime)}</strong></span>
+          </div>
+        </div>
+
+        <div class="timing-countdown-wrap">
+          <span class="timing-countdown-label">RACE STARTS IN</span>
+          <div class="timing-countdown-grid" id="race-countdown-timer" role="timer" aria-live="polite">
+            <div class="timing-countdown-block">
+              <span class="timing-countdown-val" id="cd-days">00</span>
+              <span class="timing-countdown-unit">DAYS</span>
+            </div>
+            <span class="timing-countdown-colon">:</span>
+            <div class="timing-countdown-block">
+              <span class="timing-countdown-val" id="cd-hours">00</span>
+              <span class="timing-countdown-unit">HOURS</span>
+            </div>
+            <span class="timing-countdown-colon">:</span>
+            <div class="timing-countdown-block">
+              <span class="timing-countdown-val" id="cd-mins">00</span>
+              <span class="timing-countdown-unit">MINUTES</span>
+            </div>
+            <span class="timing-countdown-colon">:</span>
+            <div class="timing-countdown-block">
+              <span class="timing-countdown-val" id="cd-secs">00</span>
+              <span class="timing-countdown-unit">SECONDS</span>
+            </div>
+          </div>
+          ${localFootnote ? `<p class="timing-countdown-footnote">${esc(localFootnote)}</p>` : ''}
+        </div>
+
+        <div class="timing-empty-actions">
+          ${hasTelemetry ? `
+            <button class="btn btn--secondary btn--sm" id="btn-toggle-telemetry">
+              ${icon('bar-chart-2', 'i-sm')} View Completed Race Telemetry
+            </button>
+          ` : ''}
+          <a href="drivers.html" class="btn btn--ghost btn--sm">
+            ${icon('user-round', 'i-sm')} View Driver Analytics & Results
+          </a>
+        </div>
+      </div>
+    `;
+  } else {
+    nextRaceMarkup = `
+      <div class="timing-empty-card">
+        <p class="muted">Upcoming race schedule is currently updating.</p>
+        <div class="timing-empty-actions">
+          ${hasTelemetry ? `
+            <button class="btn btn--secondary btn--sm" id="btn-toggle-telemetry">
+              ${icon('bar-chart-2', 'i-sm')} View Completed Race Telemetry
+            </button>
+          ` : ''}
+          <a href="drivers.html" class="btn btn--ghost btn--sm">
+            ${icon('user-round', 'i-sm')} View Driver Analytics & Results
+          </a>
+        </div>
+      </div>
+    `;
+  }
+
+  container.innerHTML = `
+    <div class="timing-empty-state">
+      <div class="timing-empty-state__badge timing-empty-state__badge--completed">
+        ${icon('flag', 'i-sm')} RACE SESSION COMPLETED
+      </div>
+      <p class="timing-empty-state__tagline">This race has finished. Get ready for the next Grand Prix.</p>
+      ${nextRaceMarkup}
+    </div>
+  `;
+  refreshIcons();
+
+  $('#btn-toggle-telemetry')?.addEventListener('click', () => {
+    showCompletedTelemetry = true;
+    loadTimingFeed({ silent: false });
+  });
+
+  if (nextRace?.raceDate) {
+    startCountdown(nextRace.raceDate, async () => {
+      await loadTimingFeed({ silent: false });
+    });
+  }
+}
+
+function renderScheduleUnavailable(selectedSession = null) {
+  stopCountdown();
+  setTelemetrySectionsVisible(false);
+  const container = $('#timing-tower-container');
+  if (!container) return;
+
+  const sName = selectedSession?.sessionName || 'Upcoming race';
+
+  container.innerHTML = `
+    <div class="timing-empty-state">
+      <div class="timing-empty-state__badge timing-empty-state__badge--alert">
+        ${icon('alert-circle', 'i-sm')} RACE SCHEDULE UNAVAILABLE
+      </div>
+      <p class="timing-empty-state__tagline" style="margin-top:var(--sp-4);font-weight:500;color:var(--text-primary)">
+        We couldn't retrieve the upcoming race schedule for ${esc(sName)}.
+      </p>
+      <p class="muted" style="font-size:var(--fs-xs);margin-top:4px">
+        The upstream calendar provider may be temporarily undergoing maintenance.
+      </p>
+      <div class="timing-empty-actions" style="margin-top:var(--sp-6)">
+        <button class="btn btn--secondary btn--sm" id="btn-retry-schedule">
+          ${icon('refresh-cw', 'i-sm')} Try Again
+        </button>
+        <a href="../index.html" class="btn btn--ghost btn--sm">
+          ${icon('home', 'i-sm')} Return to Overview
+        </a>
+      </div>
+    </div>
+  `;
+  refreshIcons();
+
+  $('#btn-retry-schedule')?.addEventListener('click', async () => {
+    await loadTimingFeed({ silent: false });
+  });
+}
+
+async function renderSessionUnavailable(selectedSession, errorMsg = '') {
+  stopCountdown();
+  setTelemetrySectionsVisible(false);
+  const container = $('#timing-tower-container');
+  if (!container) return;
+
+  const sName = selectedSession?.sessionName || 'Selected session';
+  const cName = selectedSession?.circuitName || selectedSession?.country || 'Formula 1 Grand Prix';
+
+  // Decoupled: attempt next race retrieval independently
+  let nextRaceCard = '';
+  try {
+    const res = await api.getNextRace();
+    if (res?.data?.raceDate && new Date(res.data.raceDate).getTime() > Date.now()) {
+      const nr = res.data;
+      const formattedDate = fmtScheduledDate(nr.raceDate, nr.timezone);
+      const scheduledTime = fmtScheduledLocalTime(nr.raceDate, nr.timezone);
+      nextRaceCard = `
+        <div class="timing-empty-card" style="margin-top:var(--sp-6)">
+          <div class="timing-empty-card__meta">
+            <span class="section__eyebrow" style="margin-bottom:2px">NEXT GRAND PRIX</span>
+            <h3 class="timing-empty-card__title">${esc(nr.name)}</h3>
+            <div class="timing-empty-card__details">
+              <span>${icon('map-pin', 'i-sm')} ${esc(nr.circuit)}${nr.country ? ` · ${esc(nr.country)}` : ''}</span>
+              <span>${icon('calendar', 'i-sm')} ${esc(formattedDate)}</span>
+              <span>${icon('clock', 'i-sm')} Scheduled: <strong>${esc(scheduledTime)}</strong></span>
+            </div>
+          </div>
+          <div class="timing-countdown-wrap">
+            <span class="timing-countdown-label">STARTS IN</span>
+            <div class="timing-countdown-grid" id="race-countdown-timer" role="timer" aria-live="polite">
+              <div class="timing-countdown-block"><span class="timing-countdown-val" id="cd-days">00</span><span class="timing-countdown-unit">DAYS</span></div>
+              <span class="timing-countdown-colon">:</span>
+              <div class="timing-countdown-block"><span class="timing-countdown-val" id="cd-hours">00</span><span class="timing-countdown-unit">HOURS</span></div>
+              <span class="timing-countdown-colon">:</span>
+              <div class="timing-countdown-block"><span class="timing-countdown-val" id="cd-mins">00</span><span class="timing-countdown-unit">MINUTES</span></div>
+              <span class="timing-countdown-colon">:</span>
+              <div class="timing-countdown-block"><span class="timing-countdown-val" id="cd-secs">00</span><span class="timing-countdown-unit">SECONDS</span></div>
+            </div>
+          </div>
+        </div>
+      `;
+      startCountdown(nr.raceDate);
+    }
+  } catch (e) {
+    console.warn('Independent next-race schedule fetch in unavailable state failed:', e);
+  }
+
+  container.innerHTML = `
+    <div class="timing-empty-state">
+      <div class="timing-empty-state__badge timing-empty-state__badge--alert">
+        ${icon('alert-circle', 'i-sm')} SESSION DATA UNAVAILABLE
+      </div>
+      <p class="timing-empty-state__tagline" style="margin-top:var(--sp-4);font-weight:500;color:var(--text-primary)">
+        Unable to retrieve telemetry or results for ${esc(sName)} at ${esc(cName)}.
+      </p>
+      <p class="muted" style="font-size:var(--fs-xs);margin-top:4px">
+        ${esc(errorMsg || 'The upstream telemetry provider did not return data for this session identifier.')}
+      </p>
+      <div class="timing-empty-actions" style="margin-top:var(--sp-6)">
+        <button class="btn btn--secondary btn--sm" id="btn-retry-session">
+          ${icon('refresh-cw', 'i-sm')} Try Again
+        </button>
+        <a href="standings.html" class="btn btn--ghost btn--sm">
+          ${icon('award', 'i-sm')} View Standings
+        </a>
+      </div>
+      ${nextRaceCard}
+    </div>
+  `;
+  refreshIcons();
+
+  $('#btn-retry-session')?.addEventListener('click', async () => {
+    await loadTimingFeed({ silent: false });
+  });
+}
+
+function renderStandbyState(selectedSession, feed) {
+  stopCountdown();
+  setTelemetrySectionsVisible(false);
+  const container = $('#timing-tower-container');
+  if (!container) return;
+
+  container.innerHTML = `
+    <div class="timing-empty-state">
+      <div class="timing-empty-state__badge">
+        <span class="dot dot--live"></span> RACE SESSION STARTING SOON
+      </div>
+      <p class="timing-empty-state__tagline">
+        The session is underway or starting shortly. Waiting for driver telemetry to appear on track.
+      </p>
+      <div class="timing-empty-actions" style="margin-top:var(--sp-6)">
+        <button class="btn btn--secondary btn--sm" id="btn-recheck-standby">
+          ${icon('refresh-cw', 'i-sm')} Check Telemetry Stream
+        </button>
+      </div>
+    </div>
+  `;
+  refreshIcons();
+
+  $('#btn-recheck-standby')?.addEventListener('click', async () => {
+    await loadTimingFeed({ silent: false });
+  });
+}
+
+// ===========================================================================
 // Main Loader Pipeline & Controlled Polling
 // ===========================================================================
 async function loadTimingFeed(opts = { silent: false }) {
-  if (isFetchingFeed) return;
-  isFetchingFeed = true;
+  if (timingAbortController) {
+    timingAbortController.abort();
+  }
+  timingAbortController = new AbortController();
+  const { signal } = timingAbortController;
+
+  const selectedSession = getCurrentSession();
+  const reqContext = {
+    sessionKey: String(selectedSessionKey || ''),
+    meetingKey: String(selectedSession?.meetingKey ?? ''),
+    season: String(selectedSession?.year ?? ''),
+  };
+  const reqId = timingRequestTracker.next(reqContext);
 
   const towerWrap = $('#timing-tower-container');
   if (!opts.silent && towerWrap) {
@@ -574,63 +1267,128 @@ async function loadTimingFeed(opts = { silent: false }) {
   }
 
   try {
-    const res = await api.getTimingFeed(selectedSessionKey);
+    const res = await api.getTimingFeed(selectedSessionKey, { signal });
+    if (!timingRequestTracker.isCurrent(reqId, reqContext)) return;
+
     timingFeedData = res.data;
     currentMeta = res.meta;
 
     updateHeaderMeta(currentMeta);
-    renderSessionBanner(timingFeedData.session);
-    renderTimingTower(timingFeedData.drivers);
-    renderSectorBests(timingFeedData.sectorBest);
-    renderRaceControl(timingFeedData.raceControl);
 
-    // If inspected driver is not present in this session, default to leader
-    if (timingFeedData.drivers?.length) {
-      if (!timingFeedData.drivers.some(d => d.code === selectedDriverCode)) {
-        selectedDriverCode = timingFeedData.drivers[0].code;
+    currentSessionState = resolveSessionState(selectedSession, timingFeedData);
+    renderSessionBanner(selectedSession, timingFeedData?.session, currentSessionState);
+
+    if (currentSessionState === 'live') {
+      stopCountdown();
+      setTelemetrySectionsVisible(true);
+      renderTimingTower(timingFeedData.drivers);
+      renderSectorBests(timingFeedData.sectorBest);
+      renderRaceControl(timingFeedData.raceControl);
+
+      // If inspected driver is not present in this session, default to leader
+      if (timingFeedData.drivers?.length) {
+        if (!timingFeedData.drivers.some(d => d.code === selectedDriverCode)) {
+          selectedDriverCode = timingFeedData.drivers[0].code;
+        }
       }
-    }
 
-    initLapDriverSelect(timingFeedData.drivers);
-    await updateSelectedDriverTelemetry();
+      initLapDriverSelect(timingFeedData.drivers);
+      await updateSelectedDriverTelemetry();
+      if (!timingRequestTracker.isCurrent(reqId, reqContext)) return;
 
-    // Start or stop live polling dynamically
-    if (isLiveSession()) {
       if (!pollingTimer && !document.hidden) {
         startPolling();
       }
-    } else {
+    } else if (currentSessionState === 'standby') {
+      stopCountdown();
+      renderStandbyState(selectedSession, timingFeedData);
+      if (!pollingTimer && !document.hidden) {
+        startPolling();
+      }
+    } else if (currentSessionState === 'upcoming') {
       stopPolling();
+      setTelemetrySectionsVisible(false);
+      await renderUpcomingState(selectedSession, timingFeedData);
+    } else if (currentSessionState === 'completed') {
+      stopPolling();
+      if (hasValidDriverData(timingFeedData?.drivers)) {
+        setTelemetrySectionsVisible(true);
+        const sType = selectedSession?.sessionType || timingFeedData?.session?.sessionType || 'Session';
+        renderTimingTower(timingFeedData.drivers, {
+          bannerHtml: `
+            <div style="background:var(--bg-secondary);border-bottom:1px solid var(--border-soft);padding:var(--sp-3) var(--sp-5);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:var(--sp-2)">
+              <div style="display:flex;align-items:center;gap:var(--sp-2)">
+                <span class="timing-status-badge timing-status-badge--chequered" style="padding:2px 8px;font-size:10px">ARCHIVED CLASSIFICATION</span>
+                <span class="muted" style="font-size:var(--fs-xs)">Official session classification for ${esc(selectedSession?.sessionName || timingFeedData?.session?.sessionName || sType)}</span>
+              </div>
+            </div>
+          `
+        });
+        renderSectorBests(timingFeedData.sectorBest);
+        renderRaceControl(timingFeedData.raceControl);
+
+        if (timingFeedData.drivers?.length) {
+          if (!timingFeedData.drivers.some(d => d.code === selectedDriverCode)) {
+            selectedDriverCode = timingFeedData.drivers[0].code;
+          }
+        }
+
+        initLapDriverSelect(timingFeedData.drivers);
+        await updateSelectedDriverTelemetry();
+        if (!timingRequestTracker.isCurrent(reqId, reqContext)) return;
+      } else {
+        setTelemetrySectionsVisible(false);
+        await renderCompletedState(selectedSession, timingFeedData);
+      }
+    } else {
+      // unavailable state
+      stopPolling();
+      stopCountdown();
+      await renderSessionUnavailable(selectedSession);
     }
   } catch (err) {
+    if (err?.isAborted || !timingRequestTracker.isCurrent(reqId, reqContext)) return;
     console.error('Failed to load live timing feed', err);
     updateHeaderMeta({ source: 'error' });
     stopPolling();
-    if (towerWrap && !opts.silent) {
-      renderError(towerWrap, err, () => loadTimingFeed({ silent: false }));
+    stopCountdown();
+
+    const isUpcoming = selectedSession?.status?.toLowerCase() === 'upcoming' ||
+      (selectedSession?.dateStart && new Date(selectedSession.dateStart).getTime() > Date.now());
+
+    if (isUpcoming) {
+      currentSessionState = 'upcoming';
+      renderSessionBanner(selectedSession, null, 'upcoming');
+      setTelemetrySectionsVisible(false);
+      await renderUpcomingState(selectedSession, null);
+    } else {
+      currentSessionState = 'unavailable';
+      renderSessionBanner(selectedSession, null, 'unavailable');
+      setTelemetrySectionsVisible(false);
+      await renderSessionUnavailable(selectedSession, err?.message);
     }
-  } finally {
-    isFetchingFeed = false;
   }
 }
 
 function setupEventListeners() {
   // Manual refresh button
   $('#btn-manual-refresh')?.addEventListener('click', async () => {
-    if (isFetchingFeed) return;
+    const reqIdAtClick = timingRequestTracker.currentId() + 1;
     const btn = $('#btn-manual-refresh');
     if (btn) btn.classList.add('loading');
     try {
       await loadTimingFeed({ silent: false });
     } finally {
-      if (btn) btn.classList.remove('loading');
+      if (btn && timingRequestTracker.currentId() <= reqIdAtClick) {
+        btn.classList.remove('loading');
+      }
     }
   });
 
   // Search input filter
   $('#timing-search-input')?.addEventListener('input', (e) => {
     searchQuery = e.target.value;
-    if (timingFeedData?.drivers) {
+    if (timingFeedData?.drivers && currentSessionState === 'live') {
       renderTimingTower(timingFeedData.drivers);
     }
   });
@@ -639,8 +1397,14 @@ function setupEventListeners() {
   document.addEventListener('visibilitychange', handleVisibilityChange);
 
   // Unload cleanup: remove background intervals
-  window.addEventListener('beforeunload', stopPolling);
-  window.addEventListener('pagehide', stopPolling);
+  window.addEventListener('beforeunload', () => {
+    stopPolling();
+    stopCountdown();
+  });
+  window.addEventListener('pagehide', () => {
+    stopPolling();
+    stopCountdown();
+  });
 }
 
 // ===========================================================================

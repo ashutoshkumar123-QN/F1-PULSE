@@ -1,6 +1,10 @@
-# Environment secrets
+# Environment secrets (keep the template)
 .env
 **/.env
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
 
 # Python virtual environments
 venv/
@@ -14,6 +18,11 @@ __pycache__/
 .pytest_cache/
 **/.pytest_cache/
 *.py[cod]
+*.egg-info/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
 # Node dependencies
 node_modules/
@@ -22,10 +31,25 @@ node_modules/
 .idea/
 .vscode/
 .DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vs/
 
-# ZIP archives
+# Temporary files and logs
+*.log
+*.tmp
+*.bak
+
+# Archives
 *.zip
+*.7z
+*.rar
+*.tar
+*.tar.gz
 
 # Duplicate extracted projects
 /f1-pulse-phase2-championship/
 /f1-pulse-phase5-backend/
+/f1-pulse-latest-upgraded/

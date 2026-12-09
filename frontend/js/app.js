@@ -26,7 +26,7 @@ async function boot() {
   setupCharts();
 
   try {
-    const mod = await import(`./pages/${page}.js`);
+    const mod = await import(`./pages/${page}.js?v=2`);
     await mod.default?.();
   } catch (err) {
     console.error(`[F1 PULSE] page "${page}" failed to load`, err);

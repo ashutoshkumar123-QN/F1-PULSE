@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Tyre Analysis — F1 PULSE</title>
-  <meta name="description" content="Degradation by compound, stint timeline and pit windows.">
+  <meta name="description" content="Tyre compound overview, stint timeline, lap pace progression, degradation trends, and driver comparison.">
   <meta name="theme-color" content="#101114">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -29,11 +29,149 @@
   <div id="sidebar-mount"></div>
   <div class="app">
     <div id="header-mount"></div>
-    <main class="main" id="main" tabindex="-1"><div class="container" id="page-content"></div></main>
+    <main class="main" id="main" tabindex="-1">
+      <!-- Page Header -->
+      <header class="editorial-head">
+        <div class="container editorial-head__inner">
+          <div class="champ-head__title-group">
+            <span class="section__eyebrow" id="tyres-page-eyebrow">Tyre Compound &amp; Degradation Analytics</span>
+            <h1 class="editorial-head__title" id="tyres-page-title">Tyre Analysis</h1>
+            <p class="editorial-head__sub" id="tyres-page-sub">Stint lengths, compound performance, pace evolution, pit windows, and head-to-head driver telemetry.</p>
+            <div id="tyres-selected-race-indicator" style="margin-top:var(--sp-3)"></div>
+          </div>
+          <div class="champ-head__controls">
+            <div class="champ-head__meta">
+              <span id="tyres-source-pill"></span>
+              <span id="tyres-updated-time"></span>
+            </div>
+            <label class="sr-only" for="tyres-season-select">Season</label>
+            <select class="select" id="tyres-season-select" aria-label="Select season"></select>
+            <label class="sr-only" for="tyres-race-select">Grand Prix</label>
+            <select class="select" id="tyres-race-select" aria-label="Select Grand Prix"></select>
+            <label class="sr-only" for="tyres-session-select">Session</label>
+            <select class="select" id="tyres-session-select" aria-label="Select session"></select>
+            <label class="sr-only" for="tyres-driver-select">Primary Driver</label>
+            <select class="select" id="tyres-driver-select" aria-label="Select primary driver"></select>
+            <label class="sr-only" for="tyres-compare-select">Compare Driver</label>
+            <select class="select" id="tyres-compare-select" aria-label="Select compare driver">
+              <option value="">Compare Driver: None</option>
+            </select>
+            <button class="btn btn--ghost btn--sm" id="btn-tyres-refresh" type="button" aria-label="Refresh tyre data">
+              <i data-lucide="refresh-cw" class="i i-sm" aria-hidden="true"></i> Refresh
+            </button>
+          </div>
+        </div>
+      </header>
+      <div class="container" id="page-content">
+
+        <!-- Session Location & Context Banner -->
+        <section class="section" id="tyres-context-section" aria-labelledby="tyres-context-heading" style="padding-top:var(--sp-5)">
+          <h2 class="sr-only" id="tyres-context-heading">Session Details and Data Status</h2>
+          <div id="tyres-context-card" aria-live="polite">
+            <div class="card skeleton" style="height:110px"></div>
+          </div>
+        </section>
+
+        <!-- Tyre Compound Overview Cards -->
+        <section class="section" id="tyres-compounds-section" aria-labelledby="tyres-compounds-heading" style="padding-top:var(--sp-5)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Pirelli Allocations</span>
+              <h2 class="section__title" id="tyres-compounds-heading">Tyre Compound Overview</h2>
+              <p class="section__sub">Session-wide metrics for compounds actually utilized during the event.</p>
+            </div>
+          </div>
+          <div id="tyres-compounds-grid" class="grid-3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--sp-4)" aria-live="polite">
+            <div class="card skeleton" style="height:130px"></div>
+            <div class="card skeleton" style="height:130px"></div>
+            <div class="card skeleton" style="height:130px"></div>
+          </div>
+        </section>
+
+        <!-- Stint Timeline -->
+        <section class="section" id="tyres-timeline-section" aria-labelledby="tyres-timeline-heading" style="padding-top:var(--sp-6)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Strategic Sequence</span>
+              <h2 class="section__title" id="tyres-timeline-heading">Tyre Stint Timeline</h2>
+              <p class="section__sub" id="tyres-timeline-sub">Visual chronological stint allocations and pit stop transitions across the field.</p>
+            </div>
+            <div style="display:flex;gap:var(--sp-2);align-items:center">
+              <button class="btn btn--sm btn--primary" id="btn-timeline-selected" type="button">Focus Selected</button>
+              <button class="btn btn--sm btn--ghost" id="btn-timeline-all" type="button">All Drivers</button>
+            </div>
+          </div>
+          <div class="card" id="tyres-timeline-card" style="padding:var(--sp-5);overflow-x:auto">
+            <div class="skeleton" style="height:260px"></div>
+          </div>
+        </section>
+
+        <!-- Tyre Pace Analysis Charts -->
+        <section class="section" id="tyres-pace-section" aria-labelledby="tyres-pace-heading" style="padding-top:var(--sp-6)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Temporal Telemetry</span>
+              <h2 class="section__title" id="tyres-pace-heading">Tyre Pace Analysis</h2>
+              <p class="section__sub" id="tyres-pace-sub">Lap-by-lap pace trajectory grouped by tyre compound with outlier and pit transition filtering.</p>
+            </div>
+          </div>
+          <div class="grid-2" id="tyres-pace-grid">
+            <article class="card" style="padding:var(--sp-5)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);flex-wrap:wrap">
+                <h3 style="font-size:var(--fs-base)" id="tyres-pace-chart-title">Lap Time Progression</h3>
+                <div class="chart-legend" id="tyres-pace-legend"></div>
+              </div>
+              <div class="chart-box chart-box--tall" id="tyres-pace-chart-wrap">
+                <canvas id="tyres-pace-chart" role="img" aria-label="Lap times by lap number and compound"></canvas>
+                <div class="state" id="tyres-pace-empty" hidden style="padding:var(--sp-6);height:100%"></div>
+              </div>
+            </article>
+            <article class="card" style="padding:var(--sp-5)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);flex-wrap:wrap">
+                <h3 style="font-size:var(--fs-base)" id="tyres-stint-pace-title">Stint Pace Performance</h3>
+                <div class="chart-legend" id="tyres-stint-legend"></div>
+              </div>
+              <div class="chart-box chart-box--tall" id="tyres-stint-pace-wrap">
+                <canvas id="tyres-stint-pace-chart" role="img" aria-label="Mean and median pace by stint"></canvas>
+                <div class="state" id="tyres-stint-pace-empty" hidden style="padding:var(--sp-6);height:100%"></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Tyre Degradation Analysis Section -->
+        <section class="section" id="tyres-degradation-section" aria-labelledby="tyres-degradation-heading" style="padding-top:var(--sp-6)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Analytical Modelling</span>
+              <h2 class="section__title" id="tyres-degradation-heading">Tyre Degradation Analysis</h2>
+              <p class="section__sub">Linear pace slope (&plusmn;s/lap) calculated over clean consecutive laps. Laps affected by pit transit, safety cars, or standing starts are excluded.</p>
+            </div>
+          </div>
+          <div class="card" id="tyres-degradation-card" style="padding:var(--sp-5)">
+            <div class="skeleton" style="height:180px"></div>
+          </div>
+        </section>
+
+        <!-- Driver Comparison Section -->
+        <section class="section" id="tyres-comparison-section" aria-labelledby="tyres-comparison-heading" style="padding-top:var(--sp-6);padding-bottom:var(--sp-8)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Head-to-Head Telemetry</span>
+              <h2 class="section__title" id="tyres-comparison-heading">Driver Comparison</h2>
+              <p class="section__sub" id="tyres-comparison-sub">Comparative analysis of compound strategies, stint durability, pit frequency, and pace delta.</p>
+            </div>
+          </div>
+          <div class="card" id="tyres-comparison-card" style="padding:var(--sp-5);overflow-x:auto">
+            <div class="skeleton" style="height:220px"></div>
+          </div>
+        </section>
+      </div>
+    </main>
     <footer id="footer-mount"></footer>
   </div>
   <script src="../assets/vendor/chart.umd.js"></script>
   <script src="../assets/vendor/lucide.min.js"></script>
-  <script type="module" src="../js/app.js"></script>
+  <script type="module" src="../js/app.js?v=2"></script>
 </body>
 </html>

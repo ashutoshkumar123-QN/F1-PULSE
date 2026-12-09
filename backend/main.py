@@ -21,7 +21,9 @@ from routers import (
     health,
     seasons,
     standings,
+    strategy,
     timing,
+    tyres,
     weather,
 )
 
@@ -77,7 +79,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.frontend_origins,
     allow_credentials=True,
-    allow_methods=["GET", "OPTIONS"],
+    allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
 
@@ -151,6 +153,16 @@ app.include_router(
 
 app.include_router(
     weather.router,
+    prefix=API_V1_PREFIX,
+)
+
+app.include_router(
+    tyres.router,
+    prefix=API_V1_PREFIX,
+)
+
+app.include_router(
+    strategy.router,
     prefix=API_V1_PREFIX,
 )
 

@@ -9,7 +9,8 @@ import { fmtLap, fmtRace } from '../data/model.js';
 import { renderDriverBoard, renderConstructorBoard } from '../components/leaderboard.js';
 import { lineChart, barChart, makeChart, pairStyles, chartAxis, baseOptions } from '../components/charts.js';
 import { getSeason } from '../components/header.js';
-import { $, $$, esc, icon, refreshIcons, countUp, sourcePill, renderError, renderSkeleton, fmtDate } from '../utils.js';
+import { createLatestRequestTracker } from '../data/sessionMatch.js';
+import { $, $$, esc, icon, refreshIcons, countUp, sourcePill, renderError, renderSkeleton, fmtDate, countryFlag } from '../utils.js';
 
 const season = getSeason();
 const COMPOUND_NAMES = { S: 'Soft', M: 'Medium', H: 'Hard' };
@@ -90,16 +91,37 @@ async function initSeason() {
 // D · Championship battle
 // ===========================================================================
 async function initChampionship() {
-  const dEl = $('#driver-board'); const cEl = $('#constructor-board');
+  const dEl = $('#driver-board'); const cEl = $('#constructor-board'); const snapEl = $('#top3-snapshot');
   renderSkeleton(dEl, { rows: 8 }); renderSkeleton(cEl, { rows: 8 });
   try {
     const [d, c] = await standings();
     $$('[data-source="standings"]').forEach((e) => { e.innerHTML = sourcePill(d.meta); });
+    if (snapEl && Array.isArray(d.data) && d.data.length) {
+      const top3 = d.data.slice(0, 3);
+      const leadPts = top3[0]?.points || 0;
+      snapEl.innerHTML = top3.map((drv, idx) => {
+        const team = teamOf(drv.teamId);
+        const gap = idx === 0 ? 'LEADER' : `-${leadPts - drv.points} PTS`;
+        return `
+          <article class="top3-card ${idx === 0 ? 'is-leader' : ''}" style="--team:${team.color}">
+            <div class="top3-card__pos mono">P${drv.position}</div>
+            <div class="top3-card__body">
+              <div class="top3-card__team">${esc(team.name)}</div>
+              <div class="top3-card__name">${countryFlag(drv.nationality)} ${esc(drv.firstName)} <strong>${esc(drv.lastName)}</strong></div>
+            </div>
+            <div class="top3-card__pts">
+              <strong class="mono">${drv.points}</strong>
+              <span class="mono">${gap}</span>
+            </div>
+          </article>`;
+      }).join('');
+    }
     renderDriverBoard(dEl, d.data, { limit: 10 });
     renderConstructorBoard(cEl, c.data, { limit: 10 });
   } catch (err) {
     standingsP = null;
     const retry = () => initChampionship();
+    if (snapEl) snapEl.innerHTML = '';
     renderError(dEl, err, retry); renderError(cEl, err, retry);
   }
 }
@@ -117,9 +139,12 @@ async function initNextRace() {
     card.removeAttribute('aria-busy');
     $('[data-source="race"]').innerHTML = sourcePill(meta);
     const tz = r.timezone || 'UTC';
-    const distance = r.lengthKm && r.laps ? `${(r.lengthKm * r.laps).toFixed(1)} km` : '–';
+    const distance = r.lengthKm && r.laps ? `${(r.lengthKm * r.laps).toFixed(1)} km` : 'N/A';
     const coords = r.lat != null && r.lng != null ? `${Math.abs(r.lat).toFixed(2)}°${r.lat >= 0 ? 'N' : 'S'} · ${Math.abs(r.lng).toFixed(2)}°${r.lng >= 0 ? 'E' : 'W'}` : '';
     const sessions = r.sessions.map((s, i, a) => `<li class="${i === a.length - 1 ? 'is-race' : ''}">${icon(i === a.length - 1 ? 'flag' : 'clock', 'i-sm')}<span>${esc(s.name)}</span><span class="when">${slot(s.start, tz)}</span></li>`).join('');
+    const flag = countryFlag(r.country);
+    const raceMs = r.raceDate ? new Date(r.raceDate).getTime() : NaN;
+    const hasCountdown = Number.isFinite(raceMs) && raceMs > Date.now() && r.status !== 'completed';
     card.innerHTML = `
       <div class="gp__map">
         <div class="gp__hud">
@@ -142,14 +167,17 @@ async function initNextRace() {
       <div class="gp__info">
         <div>
           <span class="gp__round-pill">${r.status === 'completed' ? `Season finale · Round ${r.round}` : `Round ${r.round} · Upcoming`}</span>
-          <h3 class="gp__title">${esc(r.name)}</h3>
+          <h3 class="gp__title">${flag ? `<span class="gp__flag" aria-hidden="true">${flag}</span> ` : ''}${esc(r.name)}</h3>
           <p class="gp__meta"><span>${esc(r.country)}</span><span aria-hidden="true">·</span><span>${fmtDate(r.raceDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, tz)}</span></p>
           <p class="muted" style="margin-top:4px;font-size:var(--fs-sm)">${esc(r.circuit)}</p>
         </div>
-        <div class="countdown" id="countdown" role="timer" aria-label="Time until the race"></div>
+        ${hasCountdown
+          ? '<div class="countdown" id="countdown" role="timer" aria-label="Time until the race"></div>'
+          : `<div class="gp__status-banner"><span class="pill ${r.status === 'completed' ? 'pill--live' : 'pill--est'}">${r.status === 'completed' ? 'Round Completed' : 'Schedule Window'}</span><span class="muted" style="font-size:var(--fs-xs)">${r.status === 'completed' ? 'Final round of the championship calendar' : 'Race weekend underway'}</span></div>`
+        }
         <div class="gp__facts">
-          <div class="fact"><small>Circuit length</small><strong>${r.lengthKm ? r.lengthKm.toFixed(3) + ' km' : '–'}</strong></div>
-          <div class="fact"><small>Laps</small><strong>${r.laps ?? '–'}</strong></div>
+          <div class="fact"><small>Circuit length</small><strong>${r.lengthKm ? r.lengthKm.toFixed(3) + ' km' : 'N/A'}</strong></div>
+          <div class="fact"><small>Laps</small><strong>${r.laps ?? 'N/A'}</strong></div>
           <div class="fact"><small>Race distance</small><strong>${distance}</strong></div>
         </div>
         <div>
@@ -159,7 +187,7 @@ async function initNextRace() {
         <div class="gp__weather-wrap" id="gp-weather" aria-live="polite"><span class="skeleton" style="width:100%;height:56px"></span></div>
       </div>`;
     refreshIcons();
-    startCountdown(r.raceDate);
+    if (hasCountdown) startCountdown(r.raceDate);
     fillHero(r);
     // Weather preview needs the circuit's coordinates
     try {
@@ -349,7 +377,56 @@ async function initStrategyFeature() {
 // G · Performance spotlight
 // ===========================================================================
 const raceCache = new Map();
-const getRace = async (code) => { if (!raceCache.has(code)) raceCache.set(code, await api.getDriverRace(code, season)); return raceCache.get(code); };
+const spotTracker = createLatestRequestTracker();
+let spotAbortController = null;
+let spotChartInstance = null;
+
+function destroySpotChart() {
+  if (spotChartInstance) {
+    spotChartInstance.destroy();
+    spotChartInstance = null;
+  }
+  const canvas = $('#spot-chart');
+  const existing = canvas && window.Chart?.getChart ? window.Chart.getChart(canvas) : null;
+  if (existing) existing.destroy();
+}
+
+function showSpotEmpty(title, subtitle) {
+  destroySpotChart();
+  const canvas = $('#spot-chart');
+  const emptyEl = $('#spot-empty');
+  const legend = $('#spot-legend');
+  if (legend) legend.innerHTML = '';
+  if (canvas) canvas.hidden = true;
+  if (emptyEl) {
+    emptyEl.hidden = false;
+    emptyEl.innerHTML = `<h3>${esc(title)}</h3><p>${esc(subtitle)}</p>`;
+  }
+}
+
+function showSpotCanvas() {
+  const canvas = $('#spot-chart');
+  const emptyEl = $('#spot-empty');
+  if (emptyEl) {
+    emptyEl.hidden = true;
+    emptyEl.innerHTML = '';
+  }
+  if (canvas) canvas.hidden = false;
+  return canvas;
+}
+
+const getRace = async (code, signal) => {
+  const cacheKey = `${season}:${code}`;
+  if (!raceCache.has(cacheKey)) {
+    const res = await api.getDriverRace(code, season, null, { signal });
+    raceCache.set(cacheKey, res);
+  }
+  return raceCache.get(cacheKey);
+};
+
+function emptyDriverRace(code) {
+  return { code, laps: [], stints: [], averageLap: null, fastestLap: null, sectorAverages: [null, null, null], consistency: null };
+}
 
 async function initSpotlight() {
   const card = $('#spotlight-card');
@@ -371,7 +448,10 @@ async function initSpotlight() {
       <div class="spotlight__body">
         <div role="tabpanel" aria-labelledby="tab-laps" id="spot-panel">
           <div class="legend" id="spot-legend"></div>
-          <div class="chart-box chart-box--tall" style="height:360px"><canvas id="spot-chart" role="img" aria-label="Driver comparison chart"></canvas></div>
+          <div class="chart-box chart-box--tall" id="spot-chart-wrap" style="height:360px">
+            <canvas id="spot-chart" role="img" aria-label="Driver comparison chart"></canvas>
+            <div class="state" id="spot-empty" hidden style="height:100%"></div>
+          </div>
           <p class="muted" id="spot-caption" style="font-size:var(--fs-xs);margin-top:var(--sp-3)"></p>
         </div>
         <aside class="spotlight__summary" id="spot-summary" aria-live="polite"></aside>
@@ -386,14 +466,53 @@ async function initSpotlight() {
     };
 
     const draw = async () => {
+      if (spotAbortController) spotAbortController.abort();
+      spotAbortController = new AbortController();
+      const { signal } = spotAbortController;
+
+      const codeA = A.value;
+      const codeB = B.value;
+      const view = state.view;
+      const ctx = { season: String(season), codeA, codeB, view };
+      const reqId = spotTracker.next(ctx);
+
       syncDots();
-      const panel = $('#spot-panel'); panel.style.opacity = '.45';
+      destroySpotChart();
+      const legend = $('#spot-legend');
+      if (legend) legend.innerHTML = '';
+      const panel = $('#spot-panel');
+      if (panel) panel.style.opacity = '.45';
+
       try {
-        const [ra, rb] = await Promise.all([getRace(A.value), getRace(B.value)]);
-        $('#spot-source').innerHTML = sourcePill(ra.meta);
-        renderSpotlight(state.view, byCode(A.value), byCode(B.value), ra.data, rb.data);
-      } catch (err) { renderError($('#spot-summary'), err, draw); }
-      panel.style.opacity = '';
+        const [resA, resB] = await Promise.allSettled([getRace(codeA, signal), getRace(codeB, signal)]);
+        if (!spotTracker.isCurrent(reqId, ctx)) return;
+
+        const errA = resA.status === 'rejected' ? resA.reason : null;
+        const errB = resB.status === 'rejected' ? resB.reason : null;
+        if (errA?.isAborted || errB?.isAborted) return;
+
+        const raEnv = resA.status === 'fulfilled' ? resA.value : null;
+        const rbEnv = resB.status === 'fulfilled' ? resB.value : null;
+
+        const meta = raEnv?.meta || rbEnv?.meta || { source: 'openf1' };
+        $('#spot-source').innerHTML = sourcePill(meta);
+
+        const raData = raEnv?.data || emptyDriverRace(codeA);
+        const rbData = rbEnv?.data || emptyDriverRace(codeB);
+        const failureNote = (errA && errB)
+          ? `API failure (${errA?.message || 'Upstream unavailable'}).`
+          : (errA ? `${codeA} telemetry unavailable (${errA?.message || 'Error'}).` : (errB ? `${codeB} telemetry unavailable (${errB?.message || 'Error'}).` : (meta?.note || '')));
+
+        renderSpotlight(view, byCode(codeA), byCode(codeB), raData, rbData, failureNote, Boolean(errA && errB));
+      } catch (err) {
+        if (err?.isAborted || !spotTracker.isCurrent(reqId, ctx)) return;
+        showSpotEmpty('NO LAP TIME DATA AVAILABLE', `API failure: ${err?.message || 'Could not load driver telemetry.'}`);
+        renderSummary(byCode(codeA), byCode(codeB), emptyDriverRace(codeA), emptyDriverRace(codeB), teamOf(byCode(codeA)?.teamId), teamOf(byCode(codeB)?.teamId));
+      } finally {
+        if (spotTracker.isCurrent(reqId, ctx) && panel) {
+          panel.style.opacity = '';
+        }
+      }
     };
     const guard = (changed, other) => { if (A.value === B.value) { const next = drivers.find((d) => d.code !== changed.value); other.value = next.code; } };
     A.addEventListener('change', () => { guard(A, B); draw(); });
@@ -409,51 +528,166 @@ async function initSpotlight() {
   } catch (err) { renderError(card, err, initSpotlight); }
 }
 
-function renderSpotlight(view, a, b, ra, rb) {
+function renderSpotlight(view, a, b, ra, rb, statusNote = '', bothFailed = false) {
+  destroySpotChart();
   const [sa, sb] = pairStyles(teamOf(a.teamId).color, teamOf(b.teamId).color);
-  const canvas = $('#spot-chart');
-  $('#spot-legend').innerHTML = [[a, sa], [b, sb]].map(([d, st]) => `<span class="legend-item"><i class="${st.dash.length ? 'dash' : ''}" style="--c:${st.color};background:${st.color}"></i>${esc(d.code)} ${esc(d.lastName)}</span>`).join('');
+  const legendEl = $('#spot-legend');
+  const setDriverLegend = () => {
+    if (legendEl) {
+      legendEl.innerHTML = [[a, sa], [b, sb]].map(([d, st]) => `<span class="legend-item"><i class="${st.dash.length ? 'dash' : ''}" style="--c:${st.color};background:${st.color}"></i>${esc(d.code)} ${esc(d.lastName)}</span>`).join('');
+    }
+  };
 
   if (view === 'laps') {
-    lineChart(canvas, {
-      labels: ra.laps.map((l) => l.lap),
-      datasets: [[ra, sa, a], [rb, sb, b]].map(([r, st, d]) => ({ label: d.code, data: r.laps.map((l) => l.time), borderColor: st.color, backgroundColor: st.color, borderDash: st.dash, _laps: r.laps })),
+    const lapsA = Array.isArray(ra?.laps) ? ra.laps : [];
+    const lapsB = Array.isArray(rb?.laps) ? rb.laps : [];
+    const hasValidLaps = lapsA.some((l) => l?.time != null && l.time > 0) || lapsB.some((l) => l?.time != null && l.time > 0);
+
+    if (!hasValidLaps) {
+      const reason = bothFailed
+        ? (statusNote || 'API failure retrieving driver telemetry.')
+        : (statusNote || 'Missing historical race lap records or live telemetry not yet available for this session.');
+      showSpotEmpty('NO LAP TIME DATA AVAILABLE', reason);
+      $('#spot-caption').textContent = reason;
+      renderSummary(a, b, ra, rb, sa, sb);
+      return;
+    }
+
+    const canvas = showSpotCanvas();
+    setDriverLegend();
+    const allLapNums = [...new Set([...lapsA.map((l) => l.lap), ...lapsB.map((l) => l.lap)])].sort((x, y) => x - y);
+    const mapA = new Map(lapsA.map((l) => [l.lap, l]));
+    const mapB = new Map(lapsB.map((l) => [l.lap, l]));
+
+    spotChartInstance = lineChart(canvas, {
+      labels: allLapNums,
+      datasets: [[mapA, sa, a], [mapB, sb, b]].map(([lMap, st, d]) => ({
+        label: d.code,
+        data: allLapNums.map((n) => {
+          const entry = lMap.get(n);
+          return entry && entry.time != null && entry.time > 0 ? entry.time : null;
+        }),
+        borderColor: st.color,
+        backgroundColor: st.color,
+        borderDash: st.dash,
+        spanGaps: false,
+        _lapMap: lMap,
+        _lapNums: allLapNums,
+      })),
       options: {
-        scales: { x: { ...chartAxis({ grid: { display: false } }), title: { display: true, text: 'Lap', color: '#6b7280' } }, y: { ...chartAxis(), ticks: { callback: (v) => fmtLap(v), maxTicksLimit: 6, color: '#9ca3af', padding: 8 } } },
-        plugins: { tooltip: { callbacks: { title: (i) => `Lap ${i[0].label}`, label: (c) => { const l = c.dataset._laps[c.dataIndex]; return ` ${c.dataset.label}  ${fmtLap(c.parsed.y)}  ${l.compound}${l.tyreAge}`; } } } },
+        scales: {
+          x: { ...chartAxis({ grid: { display: false } }), title: { display: true, text: 'Lap', color: '#6b7280' } },
+          y: { ...chartAxis(), ticks: { callback: (v) => fmtLap(v), maxTicksLimit: 6, color: '#9ca3af', padding: 8 } },
+        },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              title: (i) => (i?.[0]?.label ? `Lap ${i[0].label}` : ''),
+              label: (c) => {
+                const lapNum = c.dataset._lapNums[c.dataIndex];
+                const l = c.dataset._lapMap.get(lapNum);
+                const comp = l?.compound ? ` · ${l.compound}` : '';
+                const age = l?.tyreAge != null ? ` (${l.tyreAge}L)` : '';
+                return ` ${c.dataset.label}: ${fmtLap(c.parsed.y)}${comp}${age}`;
+              },
+            },
+          },
+        },
       },
     });
-    $('#spot-caption').textContent = 'Lap time per lap. Gaps mark pit in and out laps. Label after the time shows tyre compound and age.';
+    $('#spot-caption').textContent = statusNote
+      ? `${statusNote} Gaps mark pit in/out or missing laps.`
+      : 'Lap time per lap. Gaps mark pit in/out or missing laps. Hover for compound and tyre age.';
   } else if (view === 'sectors') {
-    const best = ra.sectorAverages.map((v, i) => Math.min(v, rb.sectorAverages[i]));
-    barChart(canvas, {
+    const secA = Array.isArray(ra?.sectorAverages) ? ra.sectorAverages : [null, null, null];
+    const secB = Array.isArray(rb?.sectorAverages) ? rb.sectorAverages : [null, null, null];
+    const hasValidSectors = [0, 1, 2].some((i) => (secA[i] != null && secA[i] > 0) || (secB[i] != null && secB[i] > 0));
+
+    if (!hasValidSectors) {
+      showSpotEmpty('NO SECTOR DATA AVAILABLE', statusNote || 'Sector timing splits are unavailable for the selected drivers.');
+      $('#spot-caption').textContent = statusNote || 'Sector timing splits unavailable.';
+      renderSummary(a, b, ra, rb, sa, sb);
+      return;
+    }
+
+    const canvas = showSpotCanvas();
+    setDriverLegend();
+    const best = [0, 1, 2].map((i) => {
+      const vals = [secA[i], secB[i]].filter((v) => typeof v === 'number' && Number.isFinite(v) && v > 0);
+      return vals.length ? Math.min(...vals) : null;
+    });
+
+    spotChartInstance = barChart(canvas, {
       labels: ['Sector 1', 'Sector 2', 'Sector 3'],
-      datasets: [[ra, sa, a], [rb, sb, b]].map(([r, st, d]) => ({ label: d.code, data: r.sectorAverages.map((v, i) => +(v - best[i]).toFixed(3)), backgroundColor: st.color, borderColor: '#1d2027', borderWidth: 2, maxBarThickness: 56, _abs: r.sectorAverages })),
+      datasets: [[secA, sa, a], [secB, sb, b]].map(([secs, st, d]) => ({
+        label: d.code,
+        data: [0, 1, 2].map((i) => (secs[i] != null && best[i] != null ? +(secs[i] - best[i]).toFixed(3) : null)),
+        backgroundColor: st.color,
+        borderColor: '#1d2027',
+        borderWidth: 2,
+        maxBarThickness: 56,
+        _abs: secs,
+      })),
       options: {
         scales: { x: chartAxis({ grid: { display: false } }), y: { ...chartAxis(), beginAtZero: true, ticks: { callback: (v) => `${v.toFixed(2)}s`, color: '#9ca3af', padding: 8 }, title: { display: true, text: 'Gap to fastest in sector', color: '#6b7280' } } },
-        plugins: { tooltip: { callbacks: { label: (c) => ` ${c.dataset.label}  ${c.dataset._abs[c.dataIndex].toFixed(3)}s  (${c.parsed.y === 0 ? 'fastest' : '+' + c.parsed.y.toFixed(3) + 's'})` } } },
+        plugins: {
+          tooltip: {
+            callbacks: {
+              label: (c) => {
+                const absVal = c.dataset._abs?.[c.dataIndex];
+                if (absVal == null) return ` ${c.dataset.label}: N/A`;
+                return ` ${c.dataset.label}: ${absVal.toFixed(3)}s (${c.parsed.y === 0 ? 'fastest' : '+' + c.parsed.y.toFixed(3) + 's'})`;
+              },
+            },
+          },
+        },
       },
     });
     $('#spot-caption').textContent = 'Average sector time over clean laps, shown as the gap to the quicker driver. Zero means fastest in that sector.';
   } else {
-    const rows = [ra, rb]; const maxStints = 3;
+    const stintsA = Array.isArray(ra?.stints) ? ra.stints : [];
+    const stintsB = Array.isArray(rb?.stints) ? rb.stints : [];
+    if (!stintsA.length && !stintsB.length) {
+      showSpotEmpty('NO STINT DATA AVAILABLE', statusNote || 'Tyre stint records are unavailable for the selected drivers.');
+      $('#spot-caption').textContent = statusNote || 'Tyre stint records unavailable.';
+      renderSummary(a, b, ra, rb, sa, sb);
+      return;
+    }
+
+    const canvas = showSpotCanvas();
+    setDriverLegend();
+    const rows = [ra, rb];
+    const maxStints = Math.max(stintsA.length, stintsB.length, 1);
+    const maxLapEnd = Math.max(...[...stintsA, ...stintsB].map((s) => s.endLap || 0), 1);
+    const compColors = { S: '#ef4444', M: '#facc15', H: '#e5e7eb', I: '#22c55e', W: '#3b82f6' };
     const datasets = Array.from({ length: maxStints }, (_, i) => ({
       label: `Stint ${i + 1}`,
-      data: rows.map((r) => (r.stints[i] ? r.stints[i].endLap - r.stints[i].startLap + 1 : 0)),
-      backgroundColor: rows.map((r) => (r.stints[i] ? ({ S: '#ef4444', M: '#facc15', H: '#e5e7eb' })[r.stints[i].compound] : 'transparent')),
+      data: rows.map((r) => (r.stints?.[i] ? Math.max(0, r.stints[i].endLap - r.stints[i].startLap + 1) : 0)),
+      backgroundColor: rows.map((r) => (r.stints?.[i] ? (compColors[r.stints[i].compound] || '#9ca3af') : 'transparent')),
       borderColor: '#1d2027', borderWidth: 2, borderRadius: 4, borderSkipped: false, maxBarThickness: 64,
-      _stints: rows.map((r) => r.stints[i]), _laps: rows.map((r) => r.laps),
+      _stints: rows.map((r) => r.stints?.[i] || null), _laps: rows.map((r) => r.laps || []),
     }));
     const labels = makeStintLabels();
-    makeChart(canvas, {
+    spotChartInstance = makeChart(canvas, {
       type: 'bar', plugins: [labels], data: { labels: [a.code, b.code], datasets },
       options: baseOptions({
         indexAxis: 'y', interaction: { mode: 'nearest', intersect: true },
-        scales: { x: { ...chartAxis(), stacked: true, max: 57, title: { display: true, text: 'Lap', color: '#6b7280' } }, y: { ...chartAxis({ grid: { display: false } }), stacked: true, ticks: { color: '#f5f5f5', font: { family: '"JetBrains Mono"', weight: '600' } } } },
-        plugins: { tooltip: { filter: (c) => c.raw > 0, callbacks: {
-          title: (i) => i[0].label,
-          label: (c) => { const s = c.dataset._stints[c.dataIndex]; const ls = c.dataset._laps[c.dataIndex].filter((l) => l.lap >= s.startLap && l.lap <= s.endLap && l.time); const avg = ls.reduce((t, l) => t + l.time, 0) / ls.length; return ` ${COMPOUND_NAMES[s.compound]} · laps ${s.startLap}–${s.endLap} · avg ${fmtLap(avg)}`; },
-        } } },
+        scales: { x: { ...chartAxis(), stacked: true, max: maxLapEnd, title: { display: true, text: 'Lap', color: '#6b7280' } }, y: { ...chartAxis({ grid: { display: false } }), stacked: true, ticks: { color: '#f5f5f5', font: { family: '"JetBrains Mono"', weight: '600' } } } },
+        plugins: {
+          tooltip: {
+            filter: (c) => c.raw > 0,
+            callbacks: {
+              title: (i) => i[0]?.label || '',
+              label: (c) => {
+                const s = c.dataset._stints[c.dataIndex];
+                if (!s) return null;
+                const ls = c.dataset._laps[c.dataIndex].filter((l) => l.lap >= s.startLap && l.lap <= s.endLap && l.time != null && l.time > 0);
+                const avgStr = ls.length ? ` · avg ${fmtLap(ls.reduce((t, l) => t + l.time, 0) / ls.length)}` : '';
+                return ` ${COMPOUND_NAMES[s.compound] || s.compound || 'Unknown'} · laps ${s.startLap}–${s.endLap}${avgStr}`;
+              },
+            },
+          },
+        },
       }),
     });
     $('#spot-caption').textContent = 'Each block is one stint. Colour and letter show the compound; hover for lap range and average pace.';
@@ -481,15 +715,16 @@ function makeStintLabels() {
 function renderSummary(a, b, ra, rb, sa, sb) {
   const row = (d, st, val, lead) => `<div class="vs-row"><span><i class="team-dot" style="--team:${st.color}"></i>${d.code}</span><b class="${lead ? 'lead' : ''}">${val}</b></div>`;
   const card = (title, va, vb, lowerWins = true) => {
-    const aLead = lowerWins ? va < vb : va > vb;
+    const aLead = (va != null && vb != null) ? (lowerWins ? va < vb : va > vb) : false;
     return { title, va, vb, aLead };
   };
-  const fmt = { avg: fmtLap, best: fmtLap, cons: (v) => v != null ? `${v}%` : '—', stops: (v) => `${v}` };
+  const stopsOf = (r) => (Array.isArray(r?.stints) && r.stints.length > 0 ? r.stints.length - 1 : null);
+  const fmt = { avg: fmtLap, best: fmtLap, cons: (v) => v != null ? `${v}%` : '—', stops: (v) => (v != null && v >= 0 ? `${v}` : 'N/A') };
   const cards = [
     ['Average lap', 'avg', card('', ra.averageLap, rb.averageLap)],
     ['Fastest lap', 'best', card('', ra.fastestLap, rb.fastestLap)],
     ['Pace variation (CV)', 'cons', card('', ra.consistency, rb.consistency, true)],
-    ['Pit stops', 'stops', { va: ra.stints.length - 1, vb: rb.stints.length - 1, aLead: false, noLead: true }],
+    ['Pit stops', 'stops', { va: stopsOf(ra), vb: stopsOf(rb), aLead: false, noLead: true }],
   ];
   $('#spot-summary').innerHTML = cards.map(([title, key, c]) => `<div class="vs-card"><small>${title}</small>${row(a, sa, fmt[key](c.va), !c.noLead && c.aLead && c.va !== c.vb)}${row(b, sb, fmt[key](c.vb), !c.noLead && !c.aLead && c.va !== c.vb)}</div>`).join('');
 }

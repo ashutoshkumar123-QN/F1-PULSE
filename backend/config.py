@@ -23,13 +23,16 @@ class Settings:
     open_meteo_base_url: str = os.getenv(
         "OPEN_METEO_BASE_URL", "https://api.open-meteo.com/v1/forecast"
     )
+    open_meteo_archive_url: str = os.getenv(
+        "OPEN_METEO_ARCHIVE_URL", "https://archive-api.open-meteo.com/v1/archive"
+    )
 
     # CORS origins — comma-separated in env
     frontend_origins: list[str] = [
         o.strip()
         for o in os.getenv(
             "FRONTEND_ORIGINS",
-            "http://localhost:8090,http://127.0.0.1:8090,http://localhost:5500,http://127.0.0.1:5500,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000",
+            "http://localhost:8090,http://127.0.0.1:8090,http://localhost:5500,http://127.0.0.1:5500,http://localhost:5501,http://127.0.0.1:5501,http://localhost:3000,http://127.0.0.1:3000,http://localhost:8000,http://127.0.0.1:8000",
         ).split(",")
         if o.strip()
     ]
@@ -44,6 +47,13 @@ class Settings:
     ttl_sessions: int = 1800       # 30 min
     ttl_timing_live: int = 8       # 8 sec
     ttl_weather: int = 600         # 10 min
+
+    # OpenF1 free-tier rate limits (3 req/sec, 30 req/min)
+    openf1_rate_limit_per_second: int = int(os.getenv("OPENF1_RATE_LIMIT_PER_SECOND", "3"))
+    openf1_rate_limit_per_minute: int = int(os.getenv("OPENF1_RATE_LIMIT_PER_MINUTE", "30"))
+
+    # Tyre analysis statistical configuration (default 1.12 = 112% of stint median)
+    tyre_outlier_threshold_ratio: float = float(os.getenv("TYRE_OUTLIER_THRESHOLD_RATIO", "1.12"))
 
     version: str = "1.0.0"
 

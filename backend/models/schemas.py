@@ -123,6 +123,7 @@ class NextRaceData(BaseModel):
     lengthKm: Optional[float] = None
     laps: Optional[int] = None
     status: str = "upcoming"
+    timezone: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------
@@ -177,11 +178,15 @@ class DriverRaceResult(BaseModel):
 
 class TimingSession(BaseModel):
     sessionKey: int
+    meetingKey: Optional[int] = None
     sessionName: str
     circuitName: str
+    location: Optional[str] = None
     sessionType: str
     year: int
     dateStart: Optional[str] = None
+    dateEnd: Optional[str] = None
+    gmtOffset: Optional[str] = None
     country: Optional[str] = None
     status: Optional[str] = None
 
@@ -229,10 +234,17 @@ class TimingSessionInfo(BaseModel):
     sessionName: Optional[str] = None
     circuitName: Optional[str] = None
     sessionType: Optional[str] = None
+    country: Optional[str] = None
+    status: Optional[str] = None
+    dateStart: Optional[str] = None
+    dateEnd: Optional[str] = None
+    gmtOffset: Optional[str] = None
     trackStatus: str = "Unknown"
     trackStatusCode: str = ""
     currentLap: Optional[int] = None
     totalLaps: Optional[int] = None
+    scheduledLaps: Optional[int] = None
+    lastRecordedLap: Optional[int] = None
     elapsedTime: Optional[str] = None
     remainingTime: Optional[str] = None
     fastestDriver: Optional[str] = None
@@ -270,6 +282,236 @@ class WeatherData(BaseModel):
     windSpeed: Optional[float] = None
     windDirection: Optional[float] = None
     precipitation: Optional[float] = None
+    rainProbability: Optional[float] = None
     weatherCode: Optional[int] = None
     condition: Optional[str] = None
     forecast: list[dict] = []
+
+
+# ---------------------------------------------------------------------------
+# Tyre Analysis
+# ---------------------------------------------------------------------------
+
+class TyreCompoundOverview(BaseModel):
+    compound: str
+    name: str
+    color: str
+    stintsCount: int
+    driversCount: int
+    totalLaps: int
+    avgStintLength: Optional[float] = None
+
+
+class TyreStintDetail(BaseModel):
+    driverCode: str
+    driverNumber: int
+    driverName: str
+    teamName: str
+    teamColor: str
+    stintNumber: int
+    compound: str
+    compoundName: str
+    startLap: int
+    endLap: int
+    lapsCount: int
+    tyreAgeAtStart: Optional[int] = None
+    pitDuration: Optional[float] = None
+
+
+class TyreLapData(BaseModel):
+    lap: int
+    timeSec: Optional[float] = None
+    timeStr: Optional[str] = None
+    compound: str
+    tyreAge: int
+    stintNumber: int
+    isValid: bool
+    filterReason: Optional[str] = None
+
+
+class TyrePaceStint(BaseModel):
+    stintNumber: int
+    compound: str
+    compoundName: str
+    startLap: int
+    endLap: int
+    totalLaps: int
+    validLaps: int
+    meanLapSec: Optional[float] = None
+    meanLapStr: Optional[str] = None
+    medianLapSec: Optional[float] = None
+    medianLapStr: Optional[str] = None
+    stdDevSec: Optional[float] = None
+    consistencyCV: Optional[float] = None
+    degradationSlopeSecPerLap: Optional[float] = None
+    laps: list[TyreLapData] = []
+
+
+class TyreDriverSummary(BaseModel):
+    driverCode: str
+    driverNumber: int
+    driverName: str
+    teamName: str
+    teamColor: str
+    stints: list[TyreStintDetail] = []
+    compoundsUsed: list[str] = []
+    totalPits: int = 0
+    avgStintLaps: Optional[float] = None
+    paceByStint: list[TyrePaceStint] = []
+    paceByCompound: dict[str, Any] = {}
+    overallDegradationSecPerLap: Optional[float] = None
+
+
+class TyreComparison(BaseModel):
+    driver1: TyreDriverSummary
+    driver2: Optional[TyreDriverSummary] = None
+    headToHead: dict[str, Any] = {}
+
+
+class TyreAnalysisData(BaseModel):
+    sessionKey: int
+    meetingKey: Optional[int] = None
+    sessionName: str
+    sessionType: str
+    circuitName: str
+    country: str
+    year: int
+    status: str
+    dateStart: Optional[str] = None
+    dateEnd: Optional[str] = None
+    gmtOffset: Optional[str] = None
+    compounds: list[TyreCompoundOverview] = []
+    stints: list[TyreStintDetail] = []
+    drivers: list[dict[str, Any]] = []
+    selectedDriver: Optional[TyreDriverSummary] = None
+    comparison: Optional[TyreComparison] = None
+    filteringPolicy: dict[str, str] = {}
+
+
+# ---------------------------------------------------------------------------
+# Strategy Lab
+# ---------------------------------------------------------------------------
+
+class StrategyStint(BaseModel):
+    stintNumber: int
+    compound: str
+    compoundName: str
+    startLap: int
+    endLap: int
+    lapsCount: int
+    tyreAgeAtStart: Optional[int] = None
+    pitLap: Optional[int] = None
+    pitDuration: Optional[float] = None
+    meanLapSec: Optional[float] = None
+    meanLapStr: Optional[str] = None
+
+
+class DriverStrategyProfile(BaseModel):
+    driverCode: str
+    driverNumber: int
+    driverName: str
+    teamName: str
+    teamColor: str
+    position: Optional[int] = None
+    status: Optional[str] = None
+    totalLaps: int = 0
+    totalPits: int = 0
+    strategyType: str = "0-stop"
+    compoundSequence: list[str] = []
+    stints: list[StrategyStint] = []
+
+
+class StrategyPatternSummary(BaseModel):
+    strategyType: str
+    pitStops: int
+    driverCount: int
+    drivers: list[str] = []
+    commonSequences: list[str] = []
+    avgPitDurationSec: Optional[float] = None
+    bestFinishPos: Optional[int] = None
+
+
+class StrategyInsight(BaseModel):
+    category: str = "fact"  # "fact" | "observation"
+    text: str
+
+
+class SessionStrategyData(BaseModel):
+    sessionKey: int
+    meetingKey: Optional[int] = None
+    sessionName: str
+    sessionType: str
+    circuitName: str
+    country: str
+    year: int
+    status: str
+    dateStart: Optional[str] = None
+    dateEnd: Optional[str] = None
+    gmtOffset: Optional[str] = None
+    raceLaps: Optional[int] = None
+    typicalPitLossSec: Optional[float] = None
+    typicalBaseLapSec: Optional[float] = None
+    compoundsUsed: list[str] = []
+    drivers: list[dict[str, Any]] = []
+    driverStrategies: list[DriverStrategyProfile] = []
+    patternComparison: list[StrategyPatternSummary] = []
+    insights: list[StrategyInsight] = []
+    pitDataAvailable: bool = False
+    tyreDataAvailable: bool = False
+
+
+class StrategySimInput(BaseModel):
+    name: str = "Strategy A"
+    raceLaps: int
+    startingCompound: str = "M"
+    pitLaps: list[int] = []
+    compoundsAfterStop: list[str] = []
+    pitLossSec: float = 22.0
+    baseLapSec: Optional[float] = None
+    compoundOffsets: Optional[dict[str, float]] = None
+    degPerLap: Optional[dict[str, float]] = None
+    fuelEffectPerLap: float = 0.035
+
+
+class StrategySimulateRequest(BaseModel):
+    strategies: list[StrategySimInput]
+
+
+class SimulatedStintResult(BaseModel):
+    stintNumber: int
+    compound: str
+    compoundName: str
+    startLap: int
+    endLap: int
+    lapsCount: int
+    optimalLifeLaps: Optional[int] = None
+    exceedsOptimalLife: bool = False
+    estimatedStintTimeSec: Optional[float] = None
+    avgLapSec: Optional[float] = None
+    lapTimes: list[dict[str, Any]] = []
+
+
+class SimulatedStrategyResult(BaseModel):
+    name: str
+    raceLaps: int
+    pitStops: int
+    pitLaps: list[int] = []
+    compoundSequence: list[str] = []
+    stints: list[SimulatedStintResult] = []
+    hasPaceAssumptions: bool = False
+    totalPitLossSec: float = 0.0
+    estimatedTotalTimeSec: Optional[float] = None
+    estimatedTotalTimeStr: Optional[str] = None
+    deltaToFastestSec: Optional[float] = None
+    fiaTwoCompoundCompliant: bool = True
+    cliffRisk: str = "low"
+    formulaDescription: str
+    assumptions: list[str] = []
+    label: str = "SIMULATED STRATEGY — NOT OFFICIAL RACE DATA"
+
+
+class StrategySimulateResponseData(BaseModel):
+    results: list[SimulatedStrategyResult] = []
+    fastestStrategy: Optional[str] = None
+    crossoverLap: Optional[int] = None
+    lapDeltas: list[dict[str, Any]] = []

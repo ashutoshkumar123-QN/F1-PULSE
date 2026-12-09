@@ -10,6 +10,11 @@ export const CONFIG = {
     openMeteo: 'https://api.open-meteo.com/v1/forecast',
     backend: API_BASE_URL,
   },
-  timeoutMs: 8000,
+  timeoutMs: 12000,
+  endpointTimeouts: {
+    telemetryMs: 25000,
+    seasonSummaryMs: 22000,
+    weatherMs: 20000,
+  },
   sampleLatencyMs: [280, 620],
 };

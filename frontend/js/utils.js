@@ -88,3 +88,24 @@ export function renderEmpty(el, title, text) {
 
 export const fmtDate = (iso, opts, tz) => new Intl.DateTimeFormat('en-GB', { ...opts, ...(tz ? { timeZone: tz } : {}) }).format(new Date(iso));
 export const fmtDelta = (s) => (s === 0 ? '—' : `+${s.toFixed(1)}s`);
+
+const COUNTRY_CODES = {
+  australia: 'AU', china: 'CN', japan: 'JP', bahrain: 'BH', 'saudi arabia': 'SA',
+  'united states': 'US', usa: 'US', canada: 'CA', monaco: 'MC', spain: 'ES',
+  austria: 'AT', 'united kingdom': 'GB', uk: 'GB', 'great britain': 'GB',
+  belgium: 'BE', hungary: 'HU', netherlands: 'NL', italy: 'IT',
+  azerbaijan: 'AZ', singapore: 'SG', mexico: 'MX', brazil: 'BR',
+  qatar: 'QA', 'united arab emirates': 'AE', uae: 'AE', 'abu dhabi': 'AE',
+  france: 'FR', germany: 'DE', portugal: 'PT', turkey: 'TR', russia: 'RU',
+  british: 'GB', dutch: 'NL', australian: 'AU', monegasque: 'MC', italian: 'IT',
+  french: 'FR', thai: 'TH', spanish: 'ES', german: 'DE', 'new zealander': 'NZ',
+  brazilian: 'BR', canadian: 'CA', argentine: 'AR', finnish: 'FI', mexican: 'MX',
+  japanese: 'JP', chinese: 'CN', danish: 'DK', american: 'US', swiss: 'CH',
+};
+
+export function countryFlag(countryOrNat) {
+  const key = String(countryOrNat || '').trim().toLowerCase();
+  const code = COUNTRY_CODES[key];
+  if (!code) return '';
+  return String.fromCodePoint(...[...code].map((c) => 0x1F1E6 + c.charCodeAt(0) - 65));
+}

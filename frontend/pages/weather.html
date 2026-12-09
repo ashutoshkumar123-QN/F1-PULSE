@@ -29,11 +29,103 @@
   <div id="sidebar-mount"></div>
   <div class="app">
     <div id="header-mount"></div>
-    <main class="main" id="main" tabindex="-1"><div class="container" id="page-content"></div></main>
+    <main class="main" id="main" tabindex="-1">
+      <!-- Page Header -->
+      <header class="editorial-head">
+        <div class="container editorial-head__inner">
+          <div class="champ-head__title-group">
+            <span class="section__eyebrow">Circuit Meteorology &amp; Conditions</span>
+            <h1 class="editorial-head__title" id="weather-page-title">Weather Intelligence</h1>
+            <p class="editorial-head__sub">Atmospheric race forecasts, historical circuit weather archives, wind vectors, and track telemetry where recorded.</p>
+            <div id="weather-selected-race-indicator" style="margin-top:var(--sp-3)"></div>
+          </div>
+          <div class="champ-head__controls">
+            <div class="champ-head__meta">
+              <span id="weather-source-pill"></span>
+              <span id="weather-updated-time"></span>
+            </div>
+            <label class="sr-only" for="weather-season-select">Season</label>
+            <select class="select" id="weather-season-select" aria-label="Select season"></select>
+            <label class="sr-only" for="weather-race-select">Grand Prix</label>
+            <select class="select" id="weather-race-select" aria-label="Select Grand Prix"></select>
+            <label class="sr-only" for="weather-session-select">Track Session</label>
+            <select class="select hidden" id="weather-session-select" aria-label="Select session for track weather"></select>
+            <button class="btn btn--ghost btn--sm" id="btn-weather-refresh" type="button" aria-label="Refresh weather data">
+              <i data-lucide="refresh-cw" class="i i-sm" aria-hidden="true"></i> Refresh
+            </button>
+          </div>
+        </div>
+      </header>
+      <div class="container" id="page-content">
+
+        <!-- Circuit Location & Context Banner -->
+        <section class="section" id="weather-context-section" aria-labelledby="weather-context-heading" style="padding-top:var(--sp-5)">
+          <h2 class="sr-only" id="weather-context-heading">Circuit Location and Weather Mode</h2>
+          <div id="weather-context-card" aria-live="polite">
+            <div class="card skeleton" style="height:110px"></div>
+          </div>
+        </section>
+
+        <!-- Current / Event Weather Metrics -->
+        <section class="section" id="weather-metrics-section" aria-labelledby="weather-metrics-heading" style="padding-top:var(--sp-5)">
+          <h2 class="sr-only" id="weather-metrics-heading">Circuit Weather Conditions</h2>
+          <div id="weather-metrics-grid" class="grid-3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:var(--sp-4)" aria-live="polite">
+            <div class="card skeleton" style="height:130px"></div>
+            <div class="card skeleton" style="height:130px"></div>
+            <div class="card skeleton" style="height:130px"></div>
+          </div>
+        </section>
+
+        <!-- Weather Conditions Over Time (Charts) -->
+        <section class="section" id="weather-charts-section" aria-labelledby="weather-charts-heading" style="padding-top:var(--sp-6)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Temporal Evolution</span>
+              <h2 class="section__title" id="weather-charts-heading">Weather Conditions Over Time</h2>
+              <p class="section__sub" id="weather-charts-sub">Hourly atmospheric temperature, humidity, wind speed, and precipitation profile.</p>
+            </div>
+          </div>
+          <div class="grid-2" id="weather-charts-grid">
+            <article class="card" style="padding:var(--sp-5)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);flex-wrap:wrap">
+                <h3 style="font-size:var(--fs-base)">Temperature &amp; Humidity</h3>
+                <div class="chart-legend" id="weather-temp-legend"></div>
+              </div>
+              <div class="chart-box chart-box--tall" id="weather-temp-chart-wrap">
+                <canvas id="weather-temp-chart" role="img" aria-label="Air temperature and relative humidity over time"></canvas>
+              </div>
+            </article>
+            <article class="card" style="padding:var(--sp-5)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);margin-bottom:var(--sp-3);flex-wrap:wrap">
+                <h3 style="font-size:var(--fs-base)">Precipitation &amp; Wind Profile</h3>
+                <div class="chart-legend" id="weather-wind-legend"></div>
+              </div>
+              <div class="chart-box chart-box--tall" id="weather-wind-chart-wrap">
+                <canvas id="weather-wind-chart" role="img" aria-label="Rain probability, precipitation, and wind speed over time"></canvas>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Hourly / Session Breakdown Table -->
+        <section class="section" id="weather-timeline-section" aria-labelledby="weather-timeline-heading" style="padding-top:var(--sp-6);padding-bottom:var(--sp-8)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Detailed Breakdown</span>
+              <h2 class="section__title" id="weather-timeline-heading">Hourly Weather Log</h2>
+              <p class="section__sub" id="weather-timeline-sub">Chronological observations or forecast intervals for the selected circuit.</p>
+            </div>
+          </div>
+          <div class="card" id="weather-timeline-wrap">
+            <div class="skeleton" style="height:260px"></div>
+          </div>
+        </section>
+      </div>
+    </main>
     <footer id="footer-mount"></footer>
   </div>
   <script src="../assets/vendor/chart.umd.js"></script>
   <script src="../assets/vendor/lucide.min.js"></script>
-  <script type="module" src="../js/app.js"></script>
+  <script type="module" src="../js/app.js?v=2"></script>
 </body>
 </html>

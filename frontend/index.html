@@ -88,7 +88,8 @@
           <p class="hero__lede">Experience Formula 1 beyond the finish line. Explore live race intelligence, driver performance, tyre degradation and strategic insights.</p>
           <div class="hero__cta">
             <a class="btn btn--primary" href="#season">Explore Dashboard <i data-lucide="arrow-down" class="i i-arrow" aria-hidden="true"></i></a>
-            <a class="btn btn--ghost" href="pages/drivers.html">Explore Analytics <i data-lucide="arrow-right" class="i i-arrow" aria-hidden="true"></i></a>
+            <a class="btn btn--ghost" href="pages/calendar.html">Race Calendar <i data-lucide="calendar-days" class="i" aria-hidden="true"></i></a>
+            <a class="btn btn--ghost" href="pages/drivers.html">Driver Analytics <i data-lucide="arrow-right" class="i i-arrow" aria-hidden="true"></i></a>
           </div>
           <div class="hero__strip" id="hero-strip" aria-label="Season status">
             <div class="grow"><small>Next Grand Prix</small><strong class="skeleton" style="width:160px">&nbsp;</strong></div>
@@ -99,6 +100,58 @@
       </section>
 
       <div class="container">
+
+        <!-- B2 · EDITORIAL FEATURED MODULES -->
+        <section class="section reveal" id="editorial-modules" aria-labelledby="editorial-title" style="padding-top:var(--sp-6)">
+          <div class="section__head">
+            <div><span class="section__eyebrow">00 · Featured Intelligence</span><h2 class="section__title" id="editorial-title">Platform Highlights</h2><p class="section__sub">Direct access to live timing, full season schedule, and telemetry analysis.</p></div>
+          </div>
+          <div class="editorial-cards">
+            <a class="editorial-card" href="pages/timing.html">
+              <div class="editorial-card__media editorial-card__media--timing">
+                <span class="editorial-card__badge"><span class="dot dot--live"></span> Broadcast Feed</span>
+                <div class="editorial-card__graphic" aria-hidden="true">
+                  <span class="mono">P1  +0.000</span>
+                  <span class="mono" style="color:var(--sector-purple)">S1 28.412</span>
+                  <span class="mono" style="color:var(--sector-green)">S2 31.104</span>
+                </div>
+              </div>
+              <div class="editorial-card__body">
+                <span class="editorial-card__cat">Live Timing</span>
+                <h3>Timing Tower &amp; Race Control</h3>
+                <p>Real-time positions, sector micro-splits, tyre stints, and FIA incident messages.</p>
+              </div>
+            </a>
+            <a class="editorial-card" href="pages/calendar.html">
+              <div class="editorial-card__media editorial-card__media--calendar">
+                <span class="editorial-card__badge">Official Schedule</span>
+                <div class="editorial-card__graphic" aria-hidden="true">
+                  <span class="mono">24 ROUNDS</span>
+                  <span class="mono" style="color:var(--text-secondary)">CIRCUITS · DATES</span>
+                </div>
+              </div>
+              <div class="editorial-card__body">
+                <span class="editorial-card__cat">Race Calendar</span>
+                <h3>Championship Rounds &amp; Results</h3>
+                <p>Full season Grand Prix schedule, circuit details, and completed race status.</p>
+              </div>
+            </a>
+            <a class="editorial-card" href="pages/strategy.html">
+              <div class="editorial-card__media editorial-card__media--strategy">
+                <span class="editorial-card__badge">Simulation &amp; Telemetry</span>
+                <div class="editorial-card__graphic" aria-hidden="true">
+                  <span class="mono">1-STOP vs 2-STOP</span>
+                  <span class="mono" style="color:var(--tyre-soft)">SOFT · MED · HARD</span>
+                </div>
+              </div>
+              <div class="editorial-card__body">
+                <span class="editorial-card__cat">Strategy Lab</span>
+                <h3>Pit Windows &amp; Tyre Degradation</h3>
+                <p>Reconstructed stint timelines, pit-stop deltas, and interactive race modelling.</p>
+              </div>
+            </a>
+          </div>
+        </section>
 
         <!-- C · SEASON OVERVIEW -->
         <section class="section reveal" id="season" aria-labelledby="season-title" style="scroll-margin-top:80px">
@@ -115,9 +168,10 @@
         <!-- D · CHAMPIONSHIP BATTLE -->
         <section class="section reveal" id="championship" aria-labelledby="champ-title" style="scroll-margin-top:80px">
           <div class="section__head">
-            <div><span class="section__eyebrow">02 · Title race</span><h2 class="section__title" id="champ-title">Championship battle</h2><p class="section__sub">Top ten drivers and constructors, with points relative to the leader.</p></div>
+            <div><span class="section__eyebrow">02 · Title race</span><h2 class="section__title" id="champ-title">Championship battle</h2><p class="section__sub">Top three title contenders and full top-ten standings relative to the leader.</p></div>
             <a class="link-arrow" href="pages/championship.html">Full standings <i data-lucide="arrow-right" class="i" aria-hidden="true"></i></a>
           </div>
+          <div class="top3-snapshot" id="top3-snapshot" aria-live="polite"></div>
           <div class="grid-2">
             <article class="card" aria-labelledby="drv-title">
               <div class="card__head"><h3 class="card__title" id="drv-title">Drivers' Championship</h3><span data-source="standings"></span></div>

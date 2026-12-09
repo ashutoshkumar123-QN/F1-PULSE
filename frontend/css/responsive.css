@@ -3,7 +3,11 @@
    Desktop ≥1200 · Laptop/tablet landscape ≤1199 · Tablet ≤1023 · Phone ≤767
    ========================================================================== */
 
-@media (max-width: 1359px) { .header__nav { display: none; } }
+@media (max-width: 1120px) {
+  .calendar-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .editorial-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .header__link { padding: 0 10px; font-size: 0.8rem; }
+}
 
 @media (max-width: 1199px) {
   .intel { gap: var(--sp-4); }
@@ -16,22 +20,16 @@
   .spotlight__summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
-/* Tablet: sidebar becomes an off-canvas drawer */
-@media (max-width: 1023px) {
-  .app, html[data-sidebar="collapsed"] .app { padding-left: 0; }
-  .sidebar { transform: translateX(-100%); width: var(--sidebar-w) !important; box-shadow: var(--shadow-pop); }
-  html[data-drawer="open"] .sidebar { transform: none; }
-  html[data-sidebar="collapsed"] .nav-item__text,
-  html[data-sidebar="collapsed"] .logo__word,
-  html[data-sidebar="collapsed"] .sidebar__label { opacity: 1; width: auto; pointer-events: auto; }
-  html[data-sidebar="collapsed"] .nav-item { justify-content: flex-start; padding: 0 12px; }
-  html[data-sidebar="collapsed"] .sidebar__brand { padding: 0 22px; justify-content: flex-start; }
-  html[data-sidebar="collapsed"] .nav-item[data-tip]::after { display: none; }
-  .sidebar__collapse { display: none; }
-  .scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: calc(var(--z-sidebar) - 1); opacity: 0; pointer-events: none; transition: opacity var(--dur); }
-  html[data-drawer="open"] .scrim { opacity: 1; pointer-events: auto; }
-  .header__menu { display: inline-grid; }
+/* Tablet: top nav collapses to mobile drawer (covers 1024px and below) */
+@media (max-width: 1099px) {
+  .header__nav { display: none; }
+  .utility-links, .utility-links-sep { display: none; }
+  .header .header__menu { display: inline-grid; }
   .header__brand { display: inline-flex; }
+}
+
+@media (max-width: 1023px) {
+  .top3-snapshot { grid-template-columns: minmax(0, 1fr); }
 
   .grid-4 { grid-template-columns: repeat(2, 1fr); }
   .grid-2 { grid-template-columns: minmax(0, 1fr); }
@@ -50,8 +48,16 @@
 @media (max-width: 767px) {
   :root { --fs-xl: 1.4rem; --fs-2xl: 1.8rem; }
   .section { padding-top: var(--sp-7); }
-  .header { gap: var(--sp-2); }
-  .header .season-select { display: none; }
+  .utility-bar { height: 38px; padding: 0; }
+  .utility-bar__inner { flex-wrap: nowrap; gap: 6px; }
+  .utility-select { white-space: nowrap; flex: none; }
+  #mode-status-pill { display: none; }
+  .utility-btn span { display: none; }
+  .header__inner { gap: var(--sp-2); }
+  .header__actions .btn { padding: 0 10px; font-size: 0.72rem; height: 32px; }
+  .calendar-grid { grid-template-columns: minmax(0, 1fr); }
+  .editorial-cards { grid-template-columns: minmax(0, 1fr); }
+  .editorial-head { padding: var(--sp-6) 0 var(--sp-5); }
   .header .pill--status .pill__text { display: none; }
   .header .pill--status { padding: 0 9px; }
   .hero { min-height: 0; }
@@ -167,5 +173,39 @@
   .timing-header-bar {
     flex-direction: column;
     align-items: flex-start;
+  }
+  .champ-head__title-group {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .champ-head__controls {
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .champ-head__controls .select,
+  .champ-head__controls .btn,
+  .champ-head__controls .season-dropdown,
+  .champ-head__controls .season-dropdown__btn {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+  }
+  .champ-head__meta {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .section__head {
+    flex-wrap: wrap;
+    gap: var(--sp-3);
+  }
+  .grid-2,
+  .grid-2 > .card,
+  .chart-box,
+  #tyres-timeline-card,
+  #tyres-comparison-card {
+    min-width: 0;
+    max-width: 100%;
   }
 }

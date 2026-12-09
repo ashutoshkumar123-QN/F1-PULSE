@@ -16,6 +16,7 @@ import { teamOf } from '../api.js';
 import { getSeason } from '../components/header.js';
 import { fmtLap } from '../data/model.js';
 import { makeChart, lineChart, chartAxis, baseOptions, pairStyles } from '../components/charts.js';
+import { createLatestRequestTracker } from '../data/sessionMatch.js';
 import { $, $$, esc, icon, refreshIcons, countUp, sourcePill, renderError, store } from '../utils.js';
 
 // State
@@ -28,24 +29,48 @@ let raceTrendType = 'positions'; // 'positions' | 'points'
 let radarChartInstance = null;
 let raceTrendChartInstance = null;
 let lapPaceChartInstance = null;
+let driversAbortController = null;
+const driversSeasonTracker = createLatestRequestTracker();
+const driversUiTracker = createLatestRequestTracker();
 
 // Cache for race results and telemetry to avoid redundant network hits
 const driverResultsCache = new Map();
 const driverTelemetryCache = new Map();
 
-async function fetchDriverResults(code) {
-  const key = `${code}_${currentSeason}`;
+function destroyDriversCharts() {
+  if (radarChartInstance) {
+    radarChartInstance.destroy();
+    radarChartInstance = null;
+  }
+  if (raceTrendChartInstance) {
+    raceTrendChartInstance.destroy();
+    raceTrendChartInstance = null;
+  }
+  if (lapPaceChartInstance) {
+    lapPaceChartInstance.destroy();
+    lapPaceChartInstance = null;
+  }
+  const radarLegend = $('#radar-chart-legend');
+  const raceLegend = $('#race-trend-legend');
+  const lapLegend = $('#lap-chart-legend');
+  if (radarLegend) radarLegend.innerHTML = '';
+  if (raceLegend) raceLegend.innerHTML = '';
+  if (lapLegend) lapLegend.innerHTML = '';
+}
+
+async function fetchDriverResults(code, season = currentSeason, signal = undefined) {
+  const key = `${code}_${season}`;
   if (!driverResultsCache.has(key)) {
-    const res = await api.getDriverSeasonResults(code, currentSeason);
+    const res = await api.getDriverSeasonResults(code, season, { signal });
     driverResultsCache.set(key, res);
   }
   return driverResultsCache.get(key);
 }
 
-async function fetchDriverTelemetry(code) {
-  const key = `${code}_${currentSeason}`;
+async function fetchDriverTelemetry(code, season = currentSeason, signal = undefined) {
+  const key = `${code}_${season}`;
   if (!driverTelemetryCache.has(key)) {
-    const res = await api.getDriverRace(code, currentSeason);
+    const res = await api.getDriverRace(code, season, null, { signal });
     driverTelemetryCache.set(key, res);
   }
   return driverTelemetryCache.get(key);
@@ -74,6 +99,8 @@ async function setupSeasonSelector() {
       if (headerSel) headerSel.value = currentSeason;
       driverResultsCache.clear();
       driverTelemetryCache.clear();
+      selectedDrivers = [];
+      primaryDriver = null;
       loadAllDrivers();
     });
   } catch (err) {
@@ -93,20 +120,105 @@ function updateHeaderMeta(meta) {
 }
 
 // ===========================================================================
-// B. Multi-Driver Selection & Chips
+// B. Multi-Driver Selection, Comparison Controls & Chips
 // ===========================================================================
-function renderDriverChips() {
+function renderDriverDropdowns(snapshot = { selected: selectedDrivers }) {
+  const d1Select = $('#driver-1-select');
+  const d2Select = $('#driver-2-select');
+  if (!d1Select || !d2Select || !allDrivers.length) return;
+
+  const buildOptions = (selectedCode) => {
+    return allDrivers.map(d => {
+      const posStr = d.position ? `P${d.position} ` : '';
+      return `<option value="${d.code}" ${d.code === selectedCode ? 'selected' : ''}>${posStr}${esc(d.name)} (${d.code})</option>`;
+    }).join('');
+  };
+
+  const code1 = snapshot.selected[0]?.code;
+  const code2 = snapshot.selected[1]?.code;
+
+  d1Select.innerHTML = buildOptions(code1);
+  d2Select.innerHTML = buildOptions(code2);
+}
+
+let dropdownsInitialized = false;
+function setupDriverDropdowns() {
+  if (dropdownsInitialized) return;
+  const d1Select = $('#driver-1-select');
+  const d2Select = $('#driver-2-select');
+  const swapBtn = $('#btn-swap-drivers');
+  if (!d1Select && !d2Select && !swapBtn) return;
+  dropdownsInitialized = true;
+
+  if (d1Select) {
+    d1Select.addEventListener('change', () => {
+      const newCode = d1Select.value;
+      if (!newCode || newCode === selectedDrivers[0]?.code) return;
+
+      const newDriver = allDrivers.find(d => d.code === newCode);
+      if (!newDriver) return;
+
+      if (selectedDrivers[1] && newCode === selectedDrivers[1].code) {
+        swapDrivers();
+        return;
+      }
+
+      selectedDrivers[0] = newDriver;
+      primaryDriver = newDriver;
+      updateUI();
+    });
+  }
+
+  if (d2Select) {
+    d2Select.addEventListener('change', () => {
+      const newCode = d2Select.value;
+      if (!newCode || newCode === selectedDrivers[1]?.code) return;
+
+      const newDriver = allDrivers.find(d => d.code === newCode);
+      if (!newDriver) return;
+
+      if (selectedDrivers[0] && newCode === selectedDrivers[0].code) {
+        swapDrivers();
+        return;
+      }
+
+      if (selectedDrivers.length >= 2) {
+        selectedDrivers[1] = newDriver;
+      } else {
+        selectedDrivers.push(newDriver);
+      }
+      updateUI();
+    });
+  }
+
+  if (swapBtn) {
+    swapBtn.addEventListener('click', () => {
+      swapDrivers();
+    });
+  }
+}
+
+function swapDrivers() {
+  if (selectedDrivers.length < 2) return;
+  const temp = selectedDrivers[0];
+  selectedDrivers[0] = selectedDrivers[1];
+  selectedDrivers[1] = temp;
+  primaryDriver = selectedDrivers[0];
+  updateUI();
+}
+
+function renderDriverChips(snapshot = { primary: primaryDriver, selected: selectedDrivers }) {
   const chipsContainer = $('#selected-driver-chips');
   if (!chipsContainer) return;
 
-  chipsContainer.innerHTML = selectedDrivers.map((d, idx) => {
+  chipsContainer.innerHTML = snapshot.selected.map((d) => {
     const team = teamOf(d.teamId);
-    const isPrimary = d.code === primaryDriver?.code;
+    const isPrimary = d.code === snapshot.primary?.code;
     return `
       <div class="driver-chip ${isPrimary ? 'is-primary' : ''}" style="--team:${team.color}" data-code="${d.code}">
         <span class="mono">${d.code}</span>
         <span>${esc(d.lastName)}</span>
-        ${selectedDrivers.length > 1 ? `<button class="driver-chip__remove" type="button" aria-label="Remove ${d.lastName}" data-remove="${d.code}">${icon('x', 'i-sm')}</button>` : ''}
+        ${snapshot.selected.length > 1 ? `<button class="driver-chip__remove" type="button" aria-label="Remove ${d.lastName}" data-remove="${d.code}">${icon('x', 'i-sm')}</button>` : ''}
       </div>
     `;
   }).join('');
@@ -120,6 +232,7 @@ function renderDriverChips() {
       const code = chip.dataset.code;
       const match = selectedDrivers.find(d => d.code === code);
       if (match && match.code !== primaryDriver?.code) {
+        selectedDrivers = [match, ...selectedDrivers.filter(d => d.code !== match.code)];
         primaryDriver = match;
         updateUI();
       }
@@ -153,10 +266,13 @@ function removeDriver(code) {
   updateUI();
 }
 
+let searchInitialized = false;
 function setupDriverSearch() {
+  if (searchInitialized) return;
   const input = $('#driver-add-search');
   const dropdown = $('#driver-search-dropdown');
   if (!input || !dropdown) return;
+  searchInitialized = true;
 
   const renderDropdown = () => {
     const query = input.value.trim().toLowerCase();
@@ -211,19 +327,28 @@ function setupDriverSearch() {
 // ===========================================================================
 // C & D. Primary Driver Profile & Performance Overview
 // ===========================================================================
-async function renderDriverProfile(driver) {
+async function renderDriverProfile(snapshot, reqId, reqContext, signal) {
   const container = $('#driver-hero-container');
+  const driver = snapshot?.primary;
   if (!container || !driver) return;
 
   const team = teamOf(driver.teamId);
   const initials = driver.code || `${driver.firstName?.[0] || ''}${driver.lastName?.[0] || ''}`;
 
   // Fetch season results for finishing calculations
-  const { data: results } = await fetchDriverResults(driver.code);
+  let results = [];
+  try {
+    const resObj = await fetchDriverResults(driver.code, snapshot.season, signal);
+    results = resObj?.data || [];
+  } catch (err) {
+    if (err?.isAborted) throw err;
+  }
+  if (reqId != null && !driversUiTracker.isCurrent(reqId, reqContext)) return;
+  const resList = results || [];
 
-  const finishes = results.map(r => r.position).filter(p => p != null && Number.isFinite(p));
-  const grids = results.map(r => r.grid).filter(g => g != null && Number.isFinite(g));
-  const totalStarts = results.length;
+  const finishes = resList.map(r => r.position).filter(p => p != null && Number.isFinite(p) && p > 0);
+  const grids = resList.map(r => r.grid).filter(g => g != null && Number.isFinite(g) && g > 0);
+  const totalStarts = resList.length;
   const classifiedFinishes = finishes.length;
 
   const avgFinish = classifiedFinishes > 0 ? (finishes.reduce((a, b) => a + b, 0) / classifiedFinishes).toFixed(1) : '–';
@@ -236,11 +361,32 @@ async function renderDriverProfile(driver) {
   const dob = driver.dob ? new Date(driver.dob).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
   // Points per race should divide by actual race starts (total completed rounds contested)
-  const ptsPerRace = totalStarts > 0 ? (driver.points / totalStarts).toFixed(1) : '–';
+  const ptsPerRace = (totalStarts > 0 && driver.points != null) ? (driver.points / totalStarts).toFixed(1) : '–';
 
   // Net positions gained: compare only when both average grid and average finish are computed
   const netGain = (avgGrid !== '–' && avgFinish !== '–') ? +(+avgGrid - +avgFinish).toFixed(1) : null;
   const netGainFormatted = netGain != null ? (netGain > 0 ? `+${netGain}` : `${netGain}`) : '–';
+
+  // Podiums: official count if available, otherwise tally P1-P3 from completed race results
+  const podiumsCount = driver.podiums != null
+    ? driver.podiums
+    : (totalStarts > 0 ? resList.filter(r => r.position != null && r.position >= 1 && r.position <= 3).length : null);
+  const podiumsDisplay = podiumsCount != null ? `${podiumsCount}` : '—';
+
+  const winsCount = driver.wins != null
+    ? driver.wins
+    : (totalStarts > 0 ? resList.filter(r => r.position === 1).length : 0);
+
+  // Subtitles that distinguish actual 0 vs no completed starts
+  const finishSubtitle = totalStarts > 0
+    ? `${classifiedFinishes} classified of ${totalStarts} starts`
+    : `No race starts in ${currentSeason}`;
+  const ptsSubtitle = totalStarts > 0
+    ? `Points / ${totalStarts} race starts`
+    : `No race starts in ${currentSeason}`;
+  const podiumsSubtitle = podiumsCount != null
+    ? 'Top 3 finishes'
+    : `No race starts in ${currentSeason}`;
 
   container.innerHTML = `
     <!-- Driver Spotlight Card -->
@@ -293,18 +439,18 @@ async function renderDriverProfile(driver) {
       </div>
       <div class="metric-box">
         <small>${icon('flag', 'i-sm')}Grand Prix Wins</small>
-        <strong>${driver.wins}</strong>
+        <strong>${winsCount}</strong>
         <span class="muted" style="font-size:var(--fs-xs)">Race victories</span>
       </div>
       <div class="metric-box">
         <small>${icon('podium', 'i-sm')}Podium Finishes</small>
-        <strong>${driver.podiums != null ? driver.podiums : '—'}</strong>
-        <span class="muted" style="font-size:var(--fs-xs)">${driver.podiums != null ? 'Top 3 finishes' : 'Not available in feed'}</span>
+        <strong>${podiumsDisplay}</strong>
+        <span class="muted" style="font-size:var(--fs-xs)">${podiumsSubtitle}</span>
       </div>
       <div class="metric-box">
         <small>${icon('gauge', 'i-sm')}Avg Finish Position</small>
         <strong>${avgFinish !== '–' ? `P${avgFinish}` : '—'}</strong>
-        <span class="muted" style="font-size:var(--fs-xs)">${classifiedFinishes} classified of ${totalStarts} starts</span>
+        <span class="muted" style="font-size:var(--fs-xs)">${finishSubtitle}</span>
       </div>
       <div class="metric-box">
         <small>${icon('timer', 'i-sm')}Avg Grid Position</small>
@@ -321,7 +467,7 @@ async function renderDriverProfile(driver) {
       <div class="metric-box">
         <small>${icon('trending-up', 'i-sm')}Points Per Race</small>
         <strong>${ptsPerRace}</strong>
-        <span class="muted" style="font-size:var(--fs-xs)">Points / ${totalStarts} race starts</span>
+        <span class="muted" style="font-size:var(--fs-xs)">${ptsSubtitle}</span>
       </div>
     </div>
   `;
@@ -333,36 +479,53 @@ async function renderDriverProfile(driver) {
 // ===========================================================================
 // E. Head-to-Head Comparison (Matrix Table & Radar Chart)
 // ===========================================================================
-async function renderComparisonSection() {
+async function renderComparisonSection(snapshot, reqId, reqContext, signal) {
   const matrixContainer = $('#comparison-matrix-container');
   const radarLegend = $('#radar-chart-legend');
   const radarCanvas = $('#driver-radar-chart');
+  const driversList = snapshot?.selected || [];
 
-  if (!matrixContainer || !selectedDrivers.length) return;
+  if (!matrixContainer || !driversList.length) return;
 
-  // Gather stats for all selected drivers
-  const driverProfiles = await Promise.all(selectedDrivers.map(async (d) => {
-    const { data: res } = await fetchDriverResults(d.code);
-    const finishes = res.map(r => r.position).filter(p => p != null && Number.isFinite(p));
-    const grids = res.map(r => r.grid).filter(g => g != null && Number.isFinite(g));
+  // Gather stats for all selected drivers from the immutable snapshot
+  const driverProfiles = await Promise.all(driversList.map(async (d) => {
+    let results = [];
+    try {
+      const resObj = await fetchDriverResults(d.code, snapshot.season, signal);
+      results = resObj?.data || [];
+    } catch (err) {
+      if (err?.isAborted) throw err;
+    }
+    const finishes = results.map(r => r.position).filter(p => p != null && Number.isFinite(p) && p > 0);
+    const grids = results.map(r => r.grid).filter(g => g != null && Number.isFinite(g) && g > 0);
     const avgFinish = finishes.length ? +(finishes.reduce((a, b) => a + b, 0) / finishes.length).toFixed(2) : null;
     const avgGrid = grids.length ? +(grids.reduce((a, b) => a + b, 0) / grids.length).toFixed(2) : null;
+    const podiumsCount = d.podiums != null
+      ? d.podiums
+      : (results.length > 0 ? results.filter(r => r.position != null && r.position >= 1 && r.position <= 3).length : null);
     
-    // Telemetry for modeled consistency
-    const { data: tel } = await fetchDriverTelemetry(d.code);
+    // Optional telemetry for modeled consistency (never blocks comparison matrix if unavailable)
+    let tel = null;
+    try {
+      const telObj = await fetchDriverTelemetry(d.code, snapshot.season, signal);
+      tel = telObj?.data || null;
+    } catch (err) {
+      if (err?.isAborted) throw err;
+    }
 
     return {
       driver: d,
       team: teamOf(d.teamId),
       points: d.points,
       wins: d.wins,
-      podiums: d.podiums != null ? d.podiums : null,
+      podiums: podiumsCount,
       avgFinish,
       avgGrid,
-      consistency: tel?.consistency || null,
+      consistency: tel?.consistency != null ? tel.consistency : null,
       bestLap: tel?.fastestLap || null,
     };
   }));
+  if (reqId != null && !driversUiTracker.isCurrent(reqId, reqContext)) return;
 
   // Define metrics rows for comparison
   const metrics = [
@@ -424,7 +587,7 @@ async function renderComparisonSection() {
   }
 
   // Normalize Radar Chart Data (0 - 100 Scale)
-  const radarLabels = ['Points', 'Race Wins', 'Grid Position', 'Finish Pace', 'Consistency'];
+  const radarLabels = ['Points', 'Race Wins', 'Grid Position', 'Finish Pace'];
   
   // Normalization bounds
   const maxPts = Math.max(...driverProfiles.map(p => p.points || 0), 1);
@@ -434,27 +597,24 @@ async function renderComparisonSection() {
     // Normalizations: 100 is perimeter (best), 0 is center
     const normPts = Math.min(100, Math.round(((p.points || 0) / maxPts) * 100));
     const normWins = Math.min(100, Math.round(((p.wins || 0) / maxWins) * 100));
-    // Grid: P1 = 100%, P20 = 10%
-    const normGrid = p.avgGrid != null ? Math.max(10, Math.round(100 - (p.avgGrid - 1) * 4.73)) : 50;
-    // Finish: P1 = 100%, P20 = 10%
-    const normFinish = p.avgFinish != null ? Math.max(10, Math.round(100 - (p.avgFinish - 1) * 4.73)) : 50;
-    // Consistency radar index: convert CV% where lower % is better (e.g. 0.3% -> 97, 1.0% -> 74, 3.0% -> 10)
-    const normCons = p.consistency != null ? Math.max(10, Math.min(100, Math.round(100 - (p.consistency - 0.2) * 32))) : 50;
+    // Grid: P1 = 100%, P20 = 10%, no starts = 0
+    const normGrid = p.avgGrid != null ? Math.max(10, Math.round(100 - (p.avgGrid - 1) * 4.73)) : 0;
+    // Finish: P1 = 100%, P20 = 10%, no starts = 0
+    const normFinish = p.avgFinish != null ? Math.max(10, Math.round(100 - (p.avgFinish - 1) * 4.73)) : 0;
 
     return {
       label: p.driver.code,
-      data: [normPts, normWins, normGrid, normFinish, normCons],
+      data: [normPts, normWins, normGrid, normFinish],
       borderColor: p.team.color,
       backgroundColor: colorMix(p.team.color, 0.18),
       borderWidth: 2,
       pointBackgroundColor: p.team.color,
       pointRadius: 4,
       _raw: {
-        points: p.points,
-        wins: p.wins,
+        points: p.points ?? '—',
+        wins: p.wins ?? '—',
         avgGrid: p.avgGrid != null ? `P${p.avgGrid}` : '—',
         avgFinish: p.avgFinish != null ? `P${p.avgFinish}` : '—',
-        consistency: p.consistency != null ? `${p.consistency}%` : '—',
       },
     };
   });
@@ -477,7 +637,7 @@ async function renderComparisonSection() {
               label: (ctx) => {
                 const raw = ctx.dataset._raw;
                 const idx = ctx.dataIndex;
-                const key = ['points', 'wins', 'avgGrid', 'avgFinish', 'consistency'][idx];
+                const key = ['points', 'wins', 'avgGrid', 'avgFinish'][idx];
                 return ` ${ctx.dataset.label}: ${ctx.raw}/100 index (Actual: ${raw[key]})`;
               },
             },
@@ -512,18 +672,39 @@ function colorMix(hex, alpha) {
 // ===========================================================================
 // F. Race Performance & Finishing Trend Chart
 // ===========================================================================
-async function renderRaceTrendChart() {
+async function renderRaceTrendChart(snapshot, reqId, reqContext, signal) {
   const canvas = $('#race-trend-chart');
   const legend = $('#race-trend-legend');
   const caption = $('#race-chart-caption');
+  const chartBox = canvas?.closest('.chart-box');
+  const driversList = snapshot?.selected || [];
 
-  if (!canvas || !selectedDrivers.length) return;
+  if (!canvas || !driversList.length) return;
 
-  const resultsList = await Promise.all(selectedDrivers.map(d => fetchDriverResults(d.code)));
-  const rounds = resultsList[0]?.data?.map(r => `R${r.round}`) || [];
+  const resultsList = await Promise.all(driversList.map(async (d) => {
+    try {
+      return await fetchDriverResults(d.code, snapshot.season, signal);
+    } catch (err) {
+      if (err?.isAborted) throw err;
+      return { data: [] };
+    }
+  }));
+  if (reqId != null && !driversUiTracker.isCurrent(reqId, reqContext)) return;
+
+  // Derive union of all completed rounds across all selected drivers (sorted numerically by round)
+  const roundMap = new Map();
+  resultsList.forEach(rl => {
+    (rl?.data || []).forEach(r => {
+      if (r && r.round != null && !roundMap.has(r.round)) {
+        roundMap.set(r.round, r.raceName || `Round ${r.round}`);
+      }
+    });
+  });
+  const sortedRounds = Array.from(roundMap.keys()).sort((a, b) => a - b);
+  const rounds = sortedRounds.map(r => `R${r}`);
 
   if (legend) {
-    legend.innerHTML = selectedDrivers.map(d => {
+    legend.innerHTML = driversList.map(d => {
       const team = teamOf(d.teamId);
       return `<span class="chart-legend__item"><i class="chart-legend__swatch" style="--c:${team.color}"></i> ${esc(d.name)}</span>`;
     }).join('');
@@ -536,11 +717,51 @@ async function renderRaceTrendChart() {
       : 'Points scored per round over the course of the championship season.';
   }
 
-  const datasets = selectedDrivers.map((d, i) => {
+  let emptyMsgEl = chartBox?.querySelector('.chart-empty-message');
+
+  if (sortedRounds.length === 0) {
+    if (raceTrendChartInstance) {
+      raceTrendChartInstance.destroy();
+      raceTrendChartInstance = null;
+    }
+    canvas.style.display = 'none';
+    if (!emptyMsgEl && chartBox) {
+      emptyMsgEl = document.createElement('div');
+      emptyMsgEl.className = 'chart-empty-message';
+      emptyMsgEl.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:var(--fs-sm);text-align:center;padding:var(--sp-4);';
+      chartBox.appendChild(emptyMsgEl);
+    }
+    if (emptyMsgEl) {
+      emptyMsgEl.textContent = `No completed race results available for the selected driver(s) in the ${currentSeason} season.`;
+      emptyMsgEl.style.display = 'flex';
+    }
+    return;
+  }
+
+  if (emptyMsgEl) {
+    emptyMsgEl.style.display = 'none';
+  }
+  canvas.style.display = 'block';
+
+  const datasets = driversList.map((d, i) => {
     const team = teamOf(d.teamId);
     const res = resultsList[i]?.data || [];
-    // For finishes, DNF/DNS is null to create true gap in line trace
-    const dataVals = res.map(r => isPos ? (r.position != null ? r.position : null) : r.points);
+    const resByRound = new Map();
+    res.forEach(r => {
+      if (r && r.round != null) resByRound.set(r.round, r);
+    });
+
+    // Map each round in sortedRounds to driver's result
+    const dataVals = sortedRounds.map(roundNum => {
+      const r = resByRound.get(roundNum);
+      if (!r) return null; // Driver did not participate in this round
+      if (isPos) {
+        return r.position != null && Number.isFinite(r.position) ? r.position : null;
+      }
+      return r.points != null && Number.isFinite(r.points) ? r.points : 0;
+    });
+
+    const roundResults = sortedRounds.map(roundNum => resByRound.get(roundNum) || null);
 
     return {
       label: d.code,
@@ -549,10 +770,10 @@ async function renderRaceTrendChart() {
       backgroundColor: team.color,
       borderWidth: 2.5,
       tension: 0.15,
-      spanGaps: false, // Do NOT span gaps across DNF/DNS
+      spanGaps: false, // DNF / DNS are gaps in line
       pointRadius: 4,
       pointHoverRadius: 6,
-      _results: res,
+      _roundResults: roundResults,
     };
   });
 
@@ -569,7 +790,7 @@ async function renderRaceTrendChart() {
         suggestedMax: isPos ? 20 : 26,
         title: { display: true, text: isPos ? 'Finishing Position' : 'Points Scored', color: '#6b7280' },
         ticks: {
-          callback: (v) => isPos ? (v >= 1 ? `P${v}` : '') : `${v} pts`,
+          callback: (v) => isPos ? (v >= 1 && Number.isInteger(v) ? `P${v}` : '') : `${v} pts`,
           stepSize: isPos ? 2 : 5,
         },
       },
@@ -578,16 +799,20 @@ async function renderRaceTrendChart() {
       tooltip: {
         callbacks: {
           title: (items) => {
-            const r = resultsList[0]?.data?.[items[0].dataIndex];
-            return r ? `${r.raceName} (Round ${r.round})` : `Round ${items[0].label}`;
+            const roundNum = sortedRounds[items[0].dataIndex];
+            const raceName = roundMap.get(roundNum) || `Round ${roundNum}`;
+            return `${raceName} (Round ${roundNum})`;
           },
           label: (ctx) => {
-            const r = ctx.dataset._results?.[ctx.dataIndex];
+            const r = ctx.dataset._roundResults?.[ctx.dataIndex];
             if (isPos) {
-              if (!r || r.position == null) return ` ${ctx.dataset.label}: DNF (${r?.status || 'Retired'})`;
-              return ` ${ctx.dataset.label}: Finish P${r.position} (Started P${r.grid || '—'})`;
+              if (!r) return ` ${ctx.dataset.label}: Did not start (DNS)`;
+              if (r.position == null) return ` ${ctx.dataset.label}: DNF (${r.status || 'Retired'})`;
+              return ` ${ctx.dataset.label}: Finish P${r.position} (Started P${r.grid ?? '—'})`;
             }
-            return ` ${ctx.dataset.label}: ${ctx.raw} points`;
+            if (!r) return ` ${ctx.dataset.label}: 0 pts (DNS)`;
+            const posLabel = r.position != null ? `P${r.position}` : (r.positionText || r.status || 'DNF');
+            return ` ${ctx.dataset.label}: ${ctx.raw} pts (${posLabel})`;
           },
         },
       },
@@ -610,70 +835,80 @@ function setupRaceTrendTabs() {
     raceTrendType = 'positions';
     tabPos.setAttribute('aria-selected', 'true');
     tabPts.setAttribute('aria-selected', 'false');
-    renderRaceTrendChart();
+    renderRaceTrendChart({ season: currentSeason, primary: primaryDriver, selected: [...selectedDrivers] });
   });
 
   tabPts?.addEventListener('click', () => {
     raceTrendType = 'points';
     tabPts.setAttribute('aria-selected', 'true');
     tabPos.setAttribute('aria-selected', 'false');
-    renderRaceTrendChart();
+    renderRaceTrendChart({ season: currentSeason, primary: primaryDriver, selected: [...selectedDrivers] });
   });
 }
 
 // ===========================================================================
 // G & H. Representative Lap Pace & Consistency Intelligence
 // ===========================================================================
-async function renderLapPaceSection() {
+async function renderLapPaceSection(snapshot, reqId, reqContext, signal) {
   const metricsEl = $('#consistency-metrics-container');
   const paceTag = $('#pace-source-tag');
   const lapLegend = $('#lap-chart-legend');
   const lapCanvas = $('#lap-pace-chart');
+  const pDriver = snapshot?.primary;
+  const driversList = snapshot?.selected || [];
 
-  if (!metricsEl || !primaryDriver) return;
+  if (!metricsEl || !pDriver) return;
 
-  const { data: primaryTel, meta } = await fetchDriverTelemetry(primaryDriver.code);
-  const primaryTeam = teamOf(primaryDriver.teamId);
+  let primaryTel = null;
+  let meta = { source: 'openf1' };
+  try {
+    const resObj = await fetchDriverTelemetry(pDriver.code, snapshot.season, signal);
+    primaryTel = resObj?.data || null;
+    meta = resObj?.meta || meta;
+  } catch (err) {
+    if (err?.isAborted) throw err;
+  }
+  if (reqId != null && !driversUiTracker.isCurrent(reqId, reqContext)) return;
+  const primaryTeam = teamOf(pDriver.teamId);
 
   if (paceTag) {
     paceTag.innerHTML = sourcePill(meta);
   }
 
-  // Sector time shares
-  const [s1, s2, s3] = primaryTel.sectorAverages || [null, null, null];
-  const avgLap = primaryTel.averageLap;
-  const bestLap = primaryTel.fastestLap;
-  const consistencyScore = primaryTel.consistency != null ? primaryTel.consistency : '—';
-  const hasSectors = s1 != null && s2 != null && s3 != null && avgLap != null && avgLap > 0;
+  // Sector time shares - rendered independently per sector
+  const [s1, s2, s3] = Array.isArray(primaryTel?.sectorAverages) ? primaryTel.sectorAverages : [null, null, null];
+  const avgLap = primaryTel?.averageLap;
+  const bestLap = primaryTel?.fastestLap;
+  const consistencyScore = primaryTel?.consistency != null ? primaryTel.consistency : '—';
 
-  const sectorMarkup = hasSectors ? `
-    <div style="margin-top:var(--sp-4)">
-      <p class="muted" style="font-size:var(--fs-xs);margin-bottom:var(--sp-2)">Sector splits (Clean lap distribution):</p>
-      <div class="sector-rows">
-        <div class="sector-row">
-          <span class="mono muted">S1</span>
-          <span class="bar"><i style="left:0;width:${(s1 / avgLap * 100).toFixed(1)}%;--team:${primaryTeam.color}"></i></span>
-          <span class="mono">${typeof s1 === 'number' ? s1.toFixed(3) : s1}s</span>
-        </div>
-        <div class="sector-row">
-          <span class="mono muted">S2</span>
-          <span class="bar"><i style="left:0;width:${(s2 / avgLap * 100).toFixed(1)}%;--team:${primaryTeam.color}"></i></span>
-          <span class="mono">${typeof s2 === 'number' ? s2.toFixed(3) : s2}s</span>
-        </div>
-        <div class="sector-row">
-          <span class="mono muted">S3</span>
-          <span class="bar"><i style="left:0;width:${(s3 / avgLap * 100).toFixed(1)}%;--team:${primaryTeam.color}"></i></span>
-          <span class="mono">${typeof s3 === 'number' ? s3.toFixed(3) : s3}s</span>
-        </div>
+  const renderSectorRow = (label, sVal) => {
+    const isValidVal = typeof sVal === 'number' && Number.isFinite(sVal) && sVal > 0;
+    const canRenderBar = isValidVal && typeof avgLap === 'number' && Number.isFinite(avgLap) && avgLap > 0;
+
+    const barContent = canRenderBar
+      ? `<i style="left:0;width:${Math.min(100, Math.max(0, (sVal / avgLap) * 100)).toFixed(1)}%;--team:${primaryTeam.color}"></i>`
+      : '';
+
+    const valContent = isValidVal
+      ? `<span class="mono">${sVal.toFixed(3)}s</span>`
+      : `<span class="mono muted">N/A</span>`;
+
+    return `
+      <div class="sector-row">
+        <span class="mono muted">${label}</span>
+        <span class="bar">${barContent}</span>
+        ${valContent}
       </div>
-    </div>
-  ` : `
+    `;
+  };
+
+  const sectorMarkup = `
     <div style="margin-top:var(--sp-4)">
       <p class="muted" style="font-size:var(--fs-xs);margin-bottom:var(--sp-2)">Sector splits (Clean lap distribution):</p>
       <div class="sector-rows">
-        <div class="sector-row"><span class="mono muted">S1</span><span class="bar"></span><span class="mono muted">N/A</span></div>
-        <div class="sector-row"><span class="mono muted">S2</span><span class="bar"></span><span class="mono muted">N/A</span></div>
-        <div class="sector-row"><span class="mono muted">S3</span><span class="bar"></span><span class="mono muted">N/A</span></div>
+        ${renderSectorRow('S1', s1)}
+        ${renderSectorRow('S2', s2)}
+        ${renderSectorRow('S3', s3)}
       </div>
     </div>
   `;
@@ -701,17 +936,53 @@ async function renderLapPaceSection() {
 
   // Multi-driver lap pace traces
   if (lapLegend) {
-    lapLegend.innerHTML = selectedDrivers.map(d => {
+    lapLegend.innerHTML = driversList.map(d => {
       const team = teamOf(d.teamId);
       return `<span class="chart-legend__item"><i class="chart-legend__swatch" style="--c:${team.color}"></i> ${esc(d.code)}</span>`;
     }).join('');
   }
 
-  const allTel = await Promise.all(selectedDrivers.map(d => fetchDriverTelemetry(d.code)));
-  const maxLaps = Math.max(...allTel.map(t => t.data?.laps?.length || 0), 30);
-  const lapLabels = Array.from({ length: maxLaps }, (_, i) => i + 1);
+  const allTel = await Promise.all(driversList.map(async (d) => {
+    try {
+      return await fetchDriverTelemetry(d.code, snapshot.season, signal);
+    } catch (err) {
+      if (err?.isAborted) throw err;
+      return { data: null };
+    }
+  }));
+  if (reqId != null && !driversUiTracker.isCurrent(reqId, reqContext)) return;
 
-  const lapDatasets = selectedDrivers.map((d, idx) => {
+  const maxLaps = Math.max(...allTel.map(t => t.data?.laps?.length || 0), 0);
+  const lapBox = lapCanvas?.closest('.chart-box');
+  let lapEmptyEl = lapBox?.querySelector('.chart-empty-message');
+
+  if (!maxLaps || !allTel.some(t => (t.data?.laps || []).some(l => l?.time != null))) {
+    if (lapPaceChartInstance) {
+      lapPaceChartInstance.destroy();
+      lapPaceChartInstance = null;
+    }
+    if (lapLegend) lapLegend.innerHTML = '';
+    if (lapCanvas) lapCanvas.style.display = 'none';
+    if (!lapEmptyEl && lapBox) {
+      lapEmptyEl = document.createElement('div');
+      lapEmptyEl.className = 'chart-empty-message';
+      lapEmptyEl.style.cssText = 'display:flex;align-items:center;justify-content:center;height:100%;color:var(--text-muted);font-size:var(--fs-sm);text-align:center;padding:var(--sp-4);';
+      lapBox.appendChild(lapEmptyEl);
+    }
+    if (lapEmptyEl) {
+      lapEmptyEl.textContent = `No clean lap-by-lap pace telemetry available for the selected driver(s) in ${snapshot.season}.`;
+      lapEmptyEl.style.display = 'flex';
+    }
+    refreshIcons();
+    return;
+  }
+
+  if (lapEmptyEl) lapEmptyEl.style.display = 'none';
+  if (lapCanvas) lapCanvas.style.display = 'block';
+
+  const lapLabels = Array.from({ length: Math.max(maxLaps, 30) }, (_, i) => i + 1);
+
+  const lapDatasets = driversList.map((d, idx) => {
     const team = teamOf(d.teamId);
     const laps = allTel[idx]?.data?.laps || [];
     return {
@@ -743,21 +1014,57 @@ async function renderLapPaceSection() {
 }
 
 // ===========================================================================
-// Master UI Sync
+// Master UI Sync (Latest-Request-Wins + AbortController)
 // ===========================================================================
 async function updateUI() {
-  renderDriverChips();
-  if (primaryDriver) {
-    await renderDriverProfile(primaryDriver);
-    await renderComparisonSection();
-    await renderRaceTrendChart();
-    await renderLapPaceSection();
+  if (driversAbortController) {
+    driversAbortController.abort();
+  }
+  driversAbortController = new AbortController();
+  const { signal } = driversAbortController;
+
+  const snapshot = {
+    season: currentSeason,
+    primary: primaryDriver,
+    selected: [...selectedDrivers],
+  };
+
+  const reqContext = {
+    season: String(snapshot.season),
+    primary: String(snapshot.primary?.code || ''),
+    selected: snapshot.selected.map((d) => d.code).join(','),
+  };
+  const reqId = driversUiTracker.next(reqContext);
+
+  destroyDriversCharts();
+  renderDriverChips(snapshot);
+  renderDriverDropdowns(snapshot);
+  if (!snapshot.primary) return;
+
+  const settled = await Promise.allSettled([
+    renderDriverProfile(snapshot, reqId, reqContext, signal),
+    renderComparisonSection(snapshot, reqId, reqContext, signal),
+    renderRaceTrendChart(snapshot, reqId, reqContext, signal),
+    renderLapPaceSection(snapshot, reqId, reqContext, signal),
+  ]);
+
+  if (!driversUiTracker.isCurrent(reqId, reqContext)) return;
+  for (const res of settled) {
+    if (res.status === 'rejected' && !res.reason?.isAborted) {
+      console.error('Failed to update driver analytics section:', res.reason);
+    }
   }
 }
 
 async function loadAllDrivers() {
+  const seasonCtx = { season: String(currentSeason) };
+  const seasonReqId = driversSeasonTracker.next(seasonCtx);
+  destroyDriversCharts();
+
   try {
     const res = await api.getDrivers(currentSeason);
+    if (!driversSeasonTracker.isCurrent(seasonReqId, seasonCtx)) return;
+
     allDrivers = res.data || [];
     updateHeaderMeta(res.meta);
 
@@ -768,8 +1075,10 @@ async function loadAllDrivers() {
     }
 
     setupDriverSearch();
+    setupDriverDropdowns();
     await updateUI();
   } catch (err) {
+    if (err?.isAborted || !driversSeasonTracker.isCurrent(seasonReqId, seasonCtx)) return;
     console.error('Failed to load drivers', err);
     updateHeaderMeta({ source: 'error' });
     const container = $('#page-content');
@@ -786,5 +1095,6 @@ export default async function init() {
   currentSeason = getSeason();
   await setupSeasonSelector();
   setupRaceTrendTabs();
+  setupDriverDropdowns();
   await loadAllDrivers();
 }

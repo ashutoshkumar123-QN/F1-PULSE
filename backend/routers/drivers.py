@@ -61,10 +61,17 @@ async def get_driver_race(
             detail=f"No sessions found for year {year}",
         )
 
-    # Prefer latest Race session, otherwise latest session
+    # Prefer latest Completed or Live Race session over Upcoming race sessions
     race_sessions = [s for s in sessions if s.sessionType.lower() == "race"]
-    target_session = race_sessions[0] if race_sessions else sessions[0]
+    completed_or_live_races = [
+        s for s in race_sessions if (s.status or "").lower() in ("live", "completed")
+    ]
+    target_session = (
+        completed_or_live_races[0]
+        if completed_or_live_races
+        else (race_sessions[0] if race_sessions else sessions[0])
+    )
 
     data, note = await openf1.get_driver_race_data(code, target_session.sessionKey)
-    meta = MetaBlock(note=note) if note else MetaBlock()
+    meta = MetaBlock(source="openf1", note=note) if note else MetaBlock(source="openf1")
     return ApiResponse(data=data, meta=meta)

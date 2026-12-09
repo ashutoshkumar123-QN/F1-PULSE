@@ -30,13 +30,13 @@
   <div class="app">
     <div id="header-mount"></div>
     <main class="main" id="main" tabindex="-1">
-      <div class="container" id="page-content">
-        <!-- A. Championship Header -->
-        <header class="champ-head">
+      <!-- A. Championship Editorial Header -->
+      <header class="editorial-head">
+        <div class="container editorial-head__inner">
           <div class="champ-head__title-group">
             <span class="section__eyebrow">Formula 1 World Championship</span>
-            <h1>Championship Intelligence</h1>
-            <p class="section__sub">The battle for every point. Full standings, progression, and points distribution.</p>
+            <h1 class="editorial-head__title">Championship Standings</h1>
+            <p class="editorial-head__sub">The battle for every point. Official driver and constructor classification, progression, and points distribution.</p>
           </div>
           <div class="champ-head__controls">
             <div class="champ-head__meta">
@@ -46,7 +46,9 @@
             <label class="sr-only" for="champ-season-select">Select Season</label>
             <select class="select" id="champ-season-select" aria-label="Select season"></select>
           </div>
-        </header>
+        </div>
+      </header>
+      <div class="container" id="page-content">
 
         <!-- B. Championship Overview (KPI Ribbon) -->
         <section class="section" aria-labelledby="overview-heading" style="padding-top:var(--sp-6)">

@@ -63,6 +63,66 @@ _TEAM_COLOR: dict[str, str] = {
 }
 
 
+_CIRCUIT_TIMEZONES = {
+    "bahrain": "Asia/Bahrain",
+    "saudi arabia": "Asia/Riyadh",
+    "australia": "Australia/Melbourne",
+    "japan": "Asia/Tokyo",
+    "china": "Asia/Shanghai",
+    "miami": "America/New_York",
+    "united states": "America/Chicago",
+    "italy": "Europe/Rome",
+    "monaco": "Europe/Monaco",
+    "canada": "America/Toronto",
+    "spain": "Europe/Madrid",
+    "austria": "Europe/Vienna",
+    "uk": "Europe/London",
+    "great britain": "Europe/London",
+    "hungary": "Europe/Budapest",
+    "belgium": "Europe/Brussels",
+    "netherlands": "Europe/Amsterdam",
+    "azerbaijan": "Asia/Baku",
+    "singapore": "Asia/Singapore",
+    "mexico": "America/Mexico_City",
+    "brazil": "America/Sao_Paulo",
+    "las vegas": "America/Los_Angeles",
+    "qatar": "Asia/Qatar",
+    "uae": "Asia/Dubai",
+    "united arab emirates": "Asia/Dubai",
+    "abu dhabi": "Asia/Dubai",
+}
+
+_DRIVER_CODE_TO_ID = {
+    "VER": "max_verstappen",
+    "NOR": "norris",
+    "LEC": "leclerc",
+    "PIA": "piastri",
+    "SAI": "sainz",
+    "HAM": "hamilton",
+    "RUS": "russell",
+    "PER": "perez",
+    "ALO": "alonso",
+    "GAS": "gasly",
+    "OCO": "ocon",
+    "TSU": "tsunoda",
+    "STR": "stroll",
+    "ALB": "albon",
+    "HUL": "hulkenberg",
+    "RIC": "ricciardo",
+    "BOT": "bottas",
+    "ZHO": "zhou",
+    "MAG": "magnussen",
+    "SAR": "sargeant",
+    "LAW": "lawson",
+    "COL": "colapinto",
+    "BEA": "bearman",
+    "ANT": "antonelli",
+    "DOO": "doohan",
+    "BOR": "bortoleto",
+    "HAD": "hadjar",
+}
+
+
 def _team_id(constructor_id: str) -> str:
     """Normalize Jolpica constructorId to a stable team ID."""
     return constructor_id.lower()
@@ -275,6 +335,11 @@ async def get_next_race(season: str) -> NextRaceData:
     race_start = r["date"] + ("T" + race_time if race_time else "")
     sessions.append(SessionEntry(name="Race", start=race_start))
 
+    country_lower = (loc.get("country") or "").strip().lower()
+    circ_lower = (circ.get("circuitName") or "").strip().lower()
+    loc_lower = (loc.get("locality") or "").strip().lower()
+    tz = _CIRCUIT_TIMEZONES.get(country_lower) or _CIRCUIT_TIMEZONES.get(circ_lower) or _CIRCUIT_TIMEZONES.get(loc_lower)
+
     result = NextRaceData(
         round=int(r.get("round", 0)),
         name=r.get("raceName", ""),
@@ -286,6 +351,7 @@ async def get_next_race(season: str) -> NextRaceData:
         raceDate=race_start,
         sessions=sessions,
         status="upcoming",
+        timezone=tz,
     )
 
     await cache.set(cache_key, result, get_settings().ttl_calendar)
@@ -355,7 +421,25 @@ async def get_driver_results(driver_id: str, season: str) -> list[DriverRaceResu
     if cached is not None:
         return cached
 
-    data = await _get(f"/{season}/drivers/{driver_id}/results")
+    slug = _DRIVER_CODE_TO_ID.get(driver_id.upper(), driver_id)
+    candidates = [slug] if slug == driver_id else [slug, driver_id]
+
+    data = None
+    for cand in candidates:
+        try:
+            cand_data = await _get(f"/{season}/drivers/{cand}/results")
+            races = cand_data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
+            if races:
+                data = cand_data
+                break
+            if data is None:
+                data = cand_data
+        except Exception:
+            continue
+
+    if data is None:
+        data = await _get(f"/{season}/drivers/{driver_id}/results")
+
     races = data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
 
     result: list[DriverRaceResult] = []
@@ -371,14 +455,17 @@ async def get_driver_results(driver_id: str, season: str) -> list[DriverRaceResu
         grid = res.get("grid")
         pos = res.get("position")
 
+        grid_val = int(grid) if (grid is not None and str(grid).isdigit() and int(grid) > 0) else None
+        pos_val = int(pos) if (pos is not None and str(res.get("positionText", "")).isdigit() and int(pos) > 0) else None
+
         result.append(
             DriverRaceResult(
                 round=int(r.get("round", 0)),
                 raceName=r.get("raceName", ""),
                 circuit=r.get("Circuit", {}).get("circuitName", ""),
                 country=r.get("Circuit", {}).get("Location", {}).get("country", ""),
-                grid=int(grid) if grid else None,
-                position=int(pos) if pos and res.get("positionText", "").isdigit() else None,
+                grid=grid_val,
+                position=pos_val,
                 positionText=res.get("positionText", ""),
                 points=float(res.get("points", 0)),
                 status=_status_label(res),

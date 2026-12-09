@@ -30,13 +30,13 @@
   <div class="app">
     <div id="header-mount"></div>
     <main class="main" id="main" tabindex="-1">
-      <div class="container" id="page-content">
-        <!-- A. Page Header -->
-        <header class="champ-head">
+      <!-- A. Page Header -->
+      <header class="editorial-head">
+        <div class="container editorial-head__inner">
           <div class="champ-head__title-group">
             <span class="section__eyebrow">Performance Telemetry &amp; Head-to-Head</span>
-            <h1>Driver Analytics</h1>
-            <p class="section__sub">Beyond the numbers. Inside the performance. Comprehensive pace, consistency, and multi-driver telemetry comparisons.</p>
+            <h1 class="editorial-head__title">Driver Analytics</h1>
+            <p class="editorial-head__sub">Beyond the numbers. Inside the performance. Comprehensive pace, consistency, and multi-driver telemetry comparisons.</p>
           </div>
           <div class="champ-head__controls">
             <div class="champ-head__meta">
@@ -46,7 +46,9 @@
             <label class="sr-only" for="drivers-season-select">Season</label>
             <select class="select" id="drivers-season-select" aria-label="Select season"></select>
           </div>
-        </header>
+        </div>
+      </header>
+      <div class="container" id="page-content">
 
         <!-- B. Driver Multi-Selection Bar -->
         <section class="section" aria-labelledby="selector-heading" style="padding-top:var(--sp-6)">
@@ -63,6 +65,20 @@
                   <input type="search" id="driver-add-search" placeholder="Add driver to compare..." aria-label="Search and add driver">
                 </div>
                 <div id="driver-search-dropdown" class="search-dropdown hidden" style="position:absolute;z-index:var(--z-tooltip);background:var(--bg-card);border:1px solid var(--border);border-radius:var(--radius);max-height:260px;overflow-y:auto;box-shadow:var(--shadow-pop)"></div>
+              </div>
+            </div>
+            <div class="driver-selector-controls" id="driver-comparison-controls" style="display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--border-soft)">
+              <div style="display:flex;align-items:center;gap:var(--sp-2)">
+                <label for="driver-1-select" style="font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;color:var(--text-muted)">Driver 1 (Primary):</label>
+                <select class="select select--sm" id="driver-1-select" aria-label="Select Driver 1"></select>
+              </div>
+              <button type="button" class="btn btn--secondary btn--sm" id="btn-swap-drivers" title="Swap Driver 1 and Driver 2" aria-label="Swap Driver 1 and Driver 2" style="display:inline-flex;align-items:center;gap:var(--sp-1)">
+                <i data-lucide="arrow-left-right" class="i i-sm" aria-hidden="true"></i>
+                <span>Swap</span>
+              </button>
+              <div style="display:flex;align-items:center;gap:var(--sp-2)">
+                <label for="driver-2-select" style="font-size:var(--fs-xs);font-weight:600;text-transform:uppercase;color:var(--text-muted)">Driver 2:</label>
+                <select class="select select--sm" id="driver-2-select" aria-label="Select Driver 2"></select>
               </div>
             </div>
           </div>

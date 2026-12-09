@@ -30,13 +30,13 @@
   <div class="app">
     <div id="header-mount"></div>
     <main class="main" id="main" tabindex="-1">
-      <div class="container" id="page-content">
-        <!-- 4. Live Timing Page Header -->
-        <header class="champ-head">
+      <!-- 4. Live Timing Page Header -->
+      <header class="editorial-head">
+        <div class="container editorial-head__inner">
           <div class="champ-head__title-group">
             <span class="section__eyebrow" id="timing-eyebrow">FIA Formula 1 World Championship</span>
-            <h1 id="timing-session-title">Live Timing &amp; Race Control</h1>
-            <p class="section__sub" id="timing-session-sub">Lusail International Circuit · Official broadcast telemetry feed.</p>
+            <h1 class="editorial-head__title" id="timing-session-title">Live Timing &amp; Race Control</h1>
+            <p class="editorial-head__sub" id="timing-session-sub">Lusail International Circuit · Official broadcast telemetry feed.</p>
           </div>
           <div class="champ-head__controls">
             <div class="champ-head__meta">
@@ -49,7 +49,9 @@
               <i data-lucide="refresh-cw" class="i i-sm" aria-hidden="true"></i> Refresh
             </button>
           </div>
-        </header>
+        </div>
+      </header>
+      <div class="container" id="page-content">
 
         <!-- 10. Track Status & Session Summary Banner -->
         <section class="section" aria-labelledby="status-banner-heading" style="padding-top:var(--sp-5)">
@@ -60,7 +62,10 @@
                 <span class="dot dot--live"></span> <span id="track-status-text">GREEN FLAG</span>
               </span>
               <span class="mono" style="font-size:var(--fs-sm);color:var(--text-primary)">
-                LAP <strong id="lap-counter">57 / 57</strong>
+                RACE DISTANCE: <strong id="lap-counter">N/A</strong>
+              </span>
+              <span class="mono muted" id="last-recorded-lap-wrap" style="font-size:var(--fs-xs)" hidden>
+                LAST RECORDED LAP: <strong id="last-recorded-lap" style="color:var(--text-primary)">N/A</strong>
               </span>
               <span class="mono muted" style="font-size:var(--fs-xs)">
                 ELAPSED: <strong id="session-elapsed" style="color:var(--text-primary)">1:24:43</strong>

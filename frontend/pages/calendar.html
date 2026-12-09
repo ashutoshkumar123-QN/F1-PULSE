@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en" data-sidebar="expanded">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Race Calendar — F1 PULSE</title>
+  <meta name="description" content="Formula 1 championship race calendar, Grand Prix dates, circuits and session status.">
+  <meta name="theme-color" content="#101114">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='7' fill='%23e10600'/%3E%3Cpath d='M5 15h5l3-7 4 12 3-5h4' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../css/variables.css">
+  <link rel="stylesheet" href="../css/global.css">
+  <link rel="stylesheet" href="../css/layout.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <link rel="stylesheet" href="../css/dashboard.css">
+  <link rel="stylesheet" href="../css/responsive.css">
+  <script>
+    try {
+      var m = localStorage.getItem('f1pulse.motion'); if (m) document.documentElement.dataset.motion = m;
+    } catch (e) {}
+  </script>
+</head>
+<body data-page="calendar" data-root="../">
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="sidebar-mount"></div>
+  <div class="app">
+    <div id="header-mount"></div>
+    <main class="main" id="main" tabindex="-1">
+      <!-- Editorial Intro Section -->
+      <section class="editorial-head" aria-labelledby="cal-page-title">
+        <div class="container editorial-head__inner">
+          <div>
+            <span class="section__eyebrow" id="cal-eyebrow">FIA Formula 1 World Championship</span>
+            <h1 class="editorial-head__title" id="cal-page-title">2026 Race Calendar</h1>
+            <p class="editorial-head__sub" id="cal-page-sub">Complete season schedule, circuit locations, round status, and official weekend dates.</p>
+          </div>
+          <div class="champ-head__controls">
+            <div class="champ-head__meta">
+              <span id="cal-source-pill"></span>
+              <span id="cal-round-count" class="mono muted" style="font-size:var(--fs-xs)"></span>
+            </div>
+            <label class="sr-only" for="cal-season-select">Select Season</label>
+            <div class="season-dropdown" id="cal-season-dropdown">
+              <select class="select sr-only" id="cal-season-select" aria-label="Select season" tabindex="-1" aria-hidden="true"></select>
+              <button class="season-dropdown__btn" id="cal-season-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="cal-season-menu">
+                <span class="season-dropdown__label" id="cal-season-label">2026 Season</span>
+                <i data-lucide="chevron-down" class="i i-sm season-dropdown__chevron" aria-hidden="true"></i>
+              </button>
+              <ul class="season-dropdown__menu" id="cal-season-menu" role="listbox" aria-label="Season options"></ul>
+            </div>
+            <button class="btn btn--ghost btn--sm" id="btn-export-ics" type="button" title="Download schedule as .ics calendar file">
+              <i data-lucide="calendar-plus" class="i i-sm" aria-hidden="true"></i> Add to Calendar (.ics)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div class="container" id="page-content">
+        <!-- Filter Toolbar -->
+        <section class="section" style="padding-top:var(--sp-6);padding-bottom:var(--sp-8)" aria-labelledby="cal-grid-heading">
+          <h2 class="sr-only" id="cal-grid-heading">Grand Prix Events</h2>
+          <div class="standings-toolbar" style="margin-bottom:var(--sp-5)">
+            <div class="tabs" role="tablist" aria-label="Filter calendar rounds">
+              <button class="tab" role="tab" id="cal-tab-all" aria-selected="true" data-filter="all">All Rounds</button>
+              <button class="tab" role="tab" id="cal-tab-upcoming" aria-selected="false" data-filter="upcoming">Upcoming</button>
+              <button class="tab" role="tab" id="cal-tab-completed" aria-selected="false" data-filter="completed">Completed &amp; Results</button>
+            </div>
+            <div class="standings-search">
+              <i data-lucide="search" class="i i-sm" aria-hidden="true"></i>
+              <input type="search" id="cal-search-input" placeholder="Search Grand Prix, country or circuit..." aria-label="Search calendar">
+            </div>
+          </div>
+
+          <div class="calendar-grid" id="calendar-grid" aria-live="polite">
+            <div class="cal-card skeleton" style="height:240px"></div>
+            <div class="cal-card skeleton" style="height:240px"></div>
+            <div class="cal-card skeleton" style="height:240px"></div>
+            <div class="cal-card skeleton" style="height:240px"></div>
+            <div class="cal-card skeleton" style="height:240px"></div>
+            <div class="cal-card skeleton" style="height:240px"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+    <footer id="footer-mount"></footer>
+  </div>
+  <script src="../assets/vendor/chart.umd.js"></script>
+  <script src="../assets/vendor/lucide.min.js"></script>
+  <script type="module" src="../js/app.js?v=2"></script>
+</body>
+</html>

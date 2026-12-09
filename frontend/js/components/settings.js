@@ -20,7 +20,6 @@ function build() {
         </div>
         ${row('set-live', 'Use live public APIs', 'Standings, calendar and weather load from Jolpica and Open-Meteo. Anything without a live source stays labelled as sample data.', getMode() === 'live')}
         ${row('set-motion', 'Reduce motion', 'Turns off count-ups, page fades and chart animations.', document.documentElement.dataset.motion === 'reduced')}
-        ${row('set-collapse', 'Compact sidebar', 'Show icons only in the desktop sidebar.', document.documentElement.dataset.sidebar === 'collapsed')}
       </div>
     </div>`;
   document.body.append(overlay);
@@ -47,12 +46,6 @@ function build() {
   });
   toggle('#set-live', (on) => { setMode(on ? 'live' : 'sample'); location.reload(); });
   toggle('#set-motion', (on) => { document.documentElement.dataset.motion = on ? 'reduced' : 'normal'; store.set('motion', on ? 'reduced' : 'normal'); });
-  toggle('#set-collapse', (on) => {
-    document.documentElement.dataset.sidebar = on ? 'collapsed' : 'expanded';
-    store.set('sidebar', on ? 'collapsed' : 'expanded');
-    $('.sidebar__collapse')?.setAttribute('aria-expanded', String(!on));
-    window.dispatchEvent(new Event('resize'));
-  });
 }
 
 const close = () => overlay?.classList.remove('is-open');

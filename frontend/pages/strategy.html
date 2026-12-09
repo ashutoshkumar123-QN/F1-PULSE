@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Strategy Lab — F1 PULSE</title>
-  <meta name="description" content="One-stop and two-stop modelling with undercut and overcut analysis.">
+  <meta name="description" content="Race strategy reconstruction, pit-stop pattern comparison, factual insights, and interactive strategy simulation.">
   <meta name="theme-color" content="#101114">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,7 +17,6 @@
   <link rel="stylesheet" href="../css/dashboard.css">
   <link rel="stylesheet" href="../css/responsive.css">
   <script>
-    // Apply saved preferences before first paint to avoid a layout flash
     try {
       var s = localStorage.getItem('f1pulse.sidebar'); if (s) document.documentElement.dataset.sidebar = s;
       var m = localStorage.getItem('f1pulse.motion'); if (m) document.documentElement.dataset.motion = m;
@@ -29,11 +28,206 @@
   <div id="sidebar-mount"></div>
   <div class="app">
     <div id="header-mount"></div>
-    <main class="main" id="main" tabindex="-1"><div class="container" id="page-content"></div></main>
+    <main class="main" id="main" tabindex="-1">
+      <!-- Page Header -->
+      <header class="editorial-head">
+        <div class="container editorial-head__inner">
+          <div class="champ-head__title-group">
+            <span class="section__eyebrow">Race Engineering &amp; Simulation Workspace</span>
+            <h1 class="editorial-head__title" id="strategy-page-title">Strategy Lab</h1>
+            <p class="editorial-head__sub">Actual pit-stop strategy reconstruction, stop-pattern comparison, factual observations, and interactive strategy modelling.</p>
+            <div id="strategy-selected-race-indicator" style="margin-top:var(--sp-3)"></div>
+          </div>
+          <div class="champ-head__controls">
+            <div class="champ-head__meta">
+              <span id="strategy-source-pill"></span>
+              <span id="strategy-updated-time"></span>
+            </div>
+            <label class="sr-only" for="strategy-season-select">Season</label>
+            <select class="select" id="strategy-season-select" aria-label="Select season"></select>
+            <label class="sr-only" for="strategy-race-select">Grand Prix</label>
+            <select class="select" id="strategy-race-select" aria-label="Select Grand Prix"></select>
+            <label class="sr-only" for="strategy-session-select">Session</label>
+            <select class="select" id="strategy-session-select" aria-label="Select session"></select>
+            <label class="sr-only" for="strategy-driver-select">Focus Driver</label>
+            <select class="select" id="strategy-driver-select" aria-label="Select focus driver"></select>
+            <button class="btn btn--ghost btn--sm" id="btn-strategy-refresh" type="button" aria-label="Refresh strategy data">
+              <i data-lucide="refresh-cw" class="i i-sm" aria-hidden="true"></i> Refresh
+            </button>
+          </div>
+        </div>
+      </header>
+      <div class="container" id="page-content">
+
+        <!-- Race Context Banner -->
+        <section class="section" id="strategy-context-section" aria-labelledby="strategy-context-heading" style="padding-top:var(--sp-5)">
+          <h2 class="sr-only" id="strategy-context-heading">Race Context and Data Provenance</h2>
+          <div id="strategy-context-card" aria-live="polite">
+            <div class="card skeleton" style="height:110px"></div>
+          </div>
+        </section>
+
+        <!-- Section 1: Actual Race Strategy Timeline & Driver Breakdown -->
+        <section class="section" id="strategy-actual-section" aria-labelledby="strategy-actual-heading" style="padding-top:var(--sp-5)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Historical / Live Telemetry</span>
+              <h2 class="section__title" id="strategy-actual-heading">Actual Race Strategy Timeline</h2>
+              <p class="section__sub" id="strategy-actual-sub">Reconstructed compound sequences, stint lengths, starting tyre ages, and pit-stop laps.</p>
+            </div>
+            <div style="display:flex;gap:var(--sp-2);align-items:center">
+              <button class="btn btn--sm btn--primary" id="btn-strat-focus" type="button">Focus Driver</button>
+              <button class="btn btn--sm btn--ghost" id="btn-strat-all" type="button">All Drivers</button>
+            </div>
+          </div>
+          <div class="card" id="strategy-timeline-card" style="padding:var(--sp-5);overflow-x:auto">
+            <div class="skeleton" style="height:240px"></div>
+          </div>
+          <div class="card" id="strategy-driver-detail-card" style="padding:var(--sp-5);margin-top:var(--sp-4);overflow-x:auto">
+            <div class="skeleton" style="height:160px"></div>
+          </div>
+        </section>
+
+        <!-- Section 2: Pit Stop Pattern Comparison & Charts -->
+        <section class="section" id="strategy-patterns-section" aria-labelledby="strategy-patterns-heading" style="padding-top:var(--sp-6)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Actual Strategy Patterns</span>
+              <h2 class="section__title" id="strategy-patterns-heading">Pit Stop Strategy Comparison</h2>
+              <p class="section__sub">Observed 1-stop, 2-stop, and 3-stop sequences across the field with available pit-stop durations and classification results.</p>
+            </div>
+          </div>
+          <div id="strategy-patterns-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:var(--sp-4);margin-bottom:var(--sp-4)" aria-live="polite">
+            <div class="card skeleton" style="height:140px"></div>
+            <div class="card skeleton" style="height:140px"></div>
+          </div>
+          <div class="grid-2">
+            <article class="card" style="padding:var(--sp-5)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);flex-wrap:wrap">
+                <h3 style="font-size:var(--fs-base)">Pit Stop Laps &amp; Durations</h3>
+                <span class="pill">Actual Telemetry</span>
+              </div>
+              <div class="chart-box chart-box--tall" id="strategy-pits-chart-wrap">
+                <canvas id="strategy-pits-chart" role="img" aria-label="Pit stop laps and durations across drivers"></canvas>
+                <div class="state" id="strategy-pits-empty" hidden style="padding:var(--sp-6);height:100%"></div>
+              </div>
+            </article>
+            <article class="card" style="padding:var(--sp-5)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);flex-wrap:wrap">
+                <h3 style="font-size:var(--fs-base)">Race Strategy Insights</h3>
+                <span class="pill">Factual Observations</span>
+              </div>
+              <div id="strategy-insights-list" style="display:flex;flex-direction:column;gap:var(--sp-3)">
+                <div class="skeleton" style="height:180px"></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Section 3: Interactive Strategy Simulator (Independent of tyre dataset availability) -->
+        <section class="section" id="strategy-simulator-section" aria-labelledby="strategy-simulator-heading" style="padding-top:var(--sp-6);padding-bottom:var(--sp-8)">
+          <div class="section__head">
+            <div>
+              <span class="section__eyebrow">Hypothetical Modelling</span>
+              <h2 class="section__title" id="strategy-simulator-heading">Interactive Strategy Simulator</h2>
+              <p class="section__sub">Configure hypothetical stint lengths, pit-stop laps, and tyre compounds to compare projected race outcomes.</p>
+            </div>
+            <span class="pill pill--est" style="font-weight:700;letter-spacing:0.04em">SIMULATED STRATEGY — NOT OFFICIAL RACE DATA</span>
+          </div>
+
+          <!-- Global Simulator Parameters -->
+          <div class="card" style="padding:var(--sp-5);margin-bottom:var(--sp-4)">
+            <div class="sim-warning-banner">
+              <i data-lucide="flask-conical" class="i i-sm" aria-hidden="true"></i>
+              <span><strong>SIMULATED STRATEGY — NOT OFFICIAL RACE DATA:</strong> Projections use an explicit linear degradation and fuel burn-off model. Leave Base Lap Pace blank to explore stint configurations without estimating total race time.</span>
+            </div>
+
+            <div class="sim-global-controls">
+              <div class="sim-field">
+                <label for="sim-race-laps">Race Distance (Laps)</label>
+                <input type="number" id="sim-race-laps" class="input" min="5" max="120" value="57">
+              </div>
+              <div class="sim-field">
+                <label for="sim-pit-loss">Pit-Stop Time Loss (s)</label>
+                <input type="number" id="sim-pit-loss" class="input" min="0" max="120" step="0.5" value="22.0">
+              </div>
+              <div class="sim-field">
+                <label for="sim-base-lap">Base Pace (s, Optional)</label>
+                <input type="number" id="sim-base-lap" class="input" min="25" max="250" step="0.1" value="85.0" placeholder="Optional (e.g. 85.0)">
+              </div>
+              <div class="sim-field">
+                <label for="sim-fuel-effect">Fuel Gain (s/lap)</label>
+                <input type="number" id="sim-fuel-effect" class="input" min="0" max="0.2" step="0.005" value="0.035">
+              </div>
+            </div>
+
+            <div id="sim-error-box" role="alert" style="display:none;margin-top:var(--sp-3)"></div>
+
+            <!-- Strategy Builder Cards -->
+            <div id="sim-strategies-builder" class="sim-builder-grid" style="margin-top:var(--sp-4)"></div>
+
+            <div style="display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-top:var(--sp-4);padding-top:var(--sp-4);border-top:1px solid var(--border-soft)">
+              <button class="btn btn--primary btn--sm" id="btn-sim-run" type="button">
+                <i data-lucide="play" class="i i-sm" aria-hidden="true"></i> Run Simulation
+              </button>
+              <button class="btn btn--ghost btn--sm" id="btn-sim-add-strat" type="button">
+                <i data-lucide="plus" class="i i-sm" aria-hidden="true"></i> Add Strategy to Compare
+              </button>
+              <button class="btn btn--ghost btn--sm" id="btn-sim-swap" type="button">
+                <i data-lucide="arrow-left-right" class="i i-sm" aria-hidden="true"></i> Swap A / B
+              </button>
+              <button class="btn btn--ghost btn--sm" id="btn-sim-reset" type="button">
+                <i data-lucide="rotate-ccw" class="i i-sm" aria-hidden="true"></i> Reset to Circuit Defaults
+              </button>
+            </div>
+          </div>
+
+          <!-- Simulation Output: Timeline + Table + Charts -->
+          <div id="sim-results-container">
+            <div class="card" id="sim-summary-card" style="padding:var(--sp-5);margin-bottom:var(--sp-4)"></div>
+            <div class="grid-2">
+              <article class="card" style="padding:var(--sp-5)">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);flex-wrap:wrap">
+                  <h3 style="font-size:var(--fs-base)">Simulated Stint Pace Progression</h3>
+                  <span class="pill pill--est">Simulated</span>
+                </div>
+                <div class="chart-box chart-box--tall" id="sim-pace-chart-wrap">
+                  <canvas id="sim-pace-chart" role="img" aria-label="Simulated lap time progression across stints"></canvas>
+                </div>
+              </article>
+              <article class="card" style="padding:var(--sp-5)">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);flex-wrap:wrap">
+                  <h3 style="font-size:var(--fs-base)">Estimated Race Time Comparison</h3>
+                  <span class="pill pill--est">Simulated</span>
+                </div>
+                <div class="chart-box chart-box--tall" id="sim-time-chart-wrap">
+                  <canvas id="sim-time-chart" role="img" aria-label="Estimated total race time comparison"></canvas>
+                </div>
+              </article>
+            </div>
+            <article class="card" style="padding:var(--sp-5);margin-top:var(--sp-4)">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);flex-wrap:wrap">
+                <div>
+                  <h3 style="font-size:var(--fs-base);margin:0">Lap-by-Lap Cumulative Gap (Strategy B &minus; A)</h3>
+                  <p class="section__sub" id="sim-delta-sub" style="margin:2px 0 0 0;font-size:var(--fs-xs)">Negative values indicate Strategy B is ahead on cumulative time; positive values favor Strategy A.</p>
+                </div>
+                <div style="display:flex;gap:var(--sp-2);align-items:center">
+                  <span id="sim-crossover-badge"></span>
+                  <span class="pill pill--est">Simulated</span>
+                </div>
+              </div>
+              <div class="chart-box chart-box--tall" id="sim-delta-chart-wrap">
+                <canvas id="sim-delta-chart" role="img" aria-label="Lap-by-lap cumulative gap between Strategy B and Strategy A"></canvas>
+              </div>
+            </article>
+          </div>
+        </section>
+      </div>
+    </main>
     <footer id="footer-mount"></footer>
   </div>
   <script src="../assets/vendor/chart.umd.js"></script>
   <script src="../assets/vendor/lucide.min.js"></script>
-  <script type="module" src="../js/app.js"></script>
+  <script type="module" src="../js/app.js?v=2"></script>
 </body>
 </html>

@@ -37,11 +37,19 @@
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
-  transition: border-color var(--dur) var(--ease);
+  transition: border-color var(--dur) var(--ease), transform var(--dur) var(--ease);
 }
 .card:hover { border-color: var(--border); }
+.card--editorial {
+  background: var(--bg-editorial);
+  border-color: var(--border);
+}
+.card--pitch {
+  background: var(--bg-pitch);
+  border-color: var(--border);
+}
 .card__head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5); border-bottom: 1px solid var(--border-soft); }
-.card__title { font-size: var(--fs-md); }
+.card__title { font-size: var(--fs-md); text-transform: uppercase; letter-spacing: 0.02em; }
 .card__body { padding: var(--sp-5); }
 
 /* ---------- Status pills ---------- */
@@ -66,16 +74,24 @@
 }
 
 /* ---------- Controls ---------- */
+select.select,
 .select {
-  appearance: none; -webkit-appearance: none;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
   height: 40px; padding: 0 36px 0 14px; min-width: 0;
-  background: var(--bg-card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%239CA3AF' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E") no-repeat right 12px center;
+  background-color: var(--bg-card);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%239CA3AF' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
   border: 1px solid var(--border); border-radius: var(--radius);
   color: var(--text-primary); font-size: var(--fs-sm); font-weight: 500; cursor: pointer;
   transition: border-color var(--dur-fast);
 }
+.select::-ms-expand { display: none; }
 .select:hover { border-color: #4a505c; }
 .select option { background: var(--bg-card); }
+.select--sm { height: 32px; padding: 0 28px 0 10px; font-size: var(--fs-xs); }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .field > label { font-size: var(--fs-xs); color: var(--text-secondary); }
 
@@ -123,7 +139,7 @@
 /* ---------- Modal / panel (search + settings) ---------- */
 .overlay {
   position: fixed; inset: 0; z-index: var(--z-modal);
-  background: rgba(8, 9, 11, 0.72); backdrop-filter: blur(4px);
+  background: rgba(6, 7, 9, 0.84);
   display: flex; align-items: flex-start; justify-content: center; padding: 12vh 16px 16px;
   opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease);
 }

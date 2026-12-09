@@ -92,3 +92,4 @@ def test_next_race_success(client):
     assert data["round"] == 24
     assert data["name"] == "Abu Dhabi Grand Prix"
     assert len(data["sessions"]) >= 2
+    assert data["timezone"] == "Asia/Dubai"

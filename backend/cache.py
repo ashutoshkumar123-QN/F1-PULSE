@@ -34,6 +34,11 @@ class TTLCache:
         async with self._lock:
             self._store.pop(key, None)
 
+    def clear_sync(self) -> None:
+        """Synchronously clear the cache store (for test resets)."""
+        self._store.clear()
+        self._lock = asyncio.Lock()
+
     async def clear(self) -> None:
         async with self._lock:
             self._store.clear()

@@ -15,7 +15,7 @@ import * as api from '../api.js';
 import { teamOf } from '../api.js';
 import { getSeason } from '../components/header.js';
 import { makeChart, chartAxis, baseOptions } from '../components/charts.js';
-import { $, $$, esc, icon, refreshIcons, countUp, sourcePill, renderError, store } from '../utils.js';
+import { $, $$, esc, icon, refreshIcons, countUp, sourcePill, renderError, store, countryFlag } from '../utils.js';
 
 // State management for championship page
 let currentSeason = getSeason();
@@ -296,7 +296,8 @@ function renderStandingsTable() {
           <tr>
             <th class="${sortClass('position')}" data-sort="position" style="width:60px">Pos ${sortIcon('position')}</th>
             <th class="${sortClass('name')}" data-sort="name">Driver ${sortIcon('name')}</th>
-            <th class="${sortClass('team')}" data-sort="team">Constructor ${sortIcon('team')}</th>
+            <th>Nationality</th>
+            <th class="${sortClass('team')}" data-sort="team">Team ${sortIcon('team')}</th>
             <th class="${sortClass('wins')} num" data-sort="wins">Wins ${sortIcon('wins')}</th>
             <th class="${sortClass('podiums')} num" data-sort="podiums">Podiums ${sortIcon('podiums')}</th>
             <th class="${sortClass('points')} num" data-sort="points">Points ${sortIcon('points')}</th>
@@ -311,6 +312,7 @@ function renderStandingsTable() {
             const isP1 = d.position === 1;
             const gap = isP1 ? 'Leader' : `−${p1Pts - d.points}`;
             const initials = d.code || `${d.firstName?.[0] || ''}${d.lastName?.[0] || ''}`;
+            const flag = countryFlag(d.nationality);
 
             return `
               <tr class="${isP1 ? 'champ-row--p1' : ''}" style="--team:${team.color}">
@@ -325,6 +327,9 @@ function renderStandingsTable() {
                       ${d.number ? `<small class="mono">#${d.number}</small>` : ''}
                     </div>
                   </div>
+                </td>
+                <td>
+                  <span class="nat-cell">${flag ? `<span aria-hidden="true">${flag}</span>` : ''}<span>${esc(d.nationality || '–')}</span></span>
                 </td>
                 <td>
                   <span style="display:inline-flex;align-items:center;gap:6px">
