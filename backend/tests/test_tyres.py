@@ -529,10 +529,14 @@ def test_tyres_completed_session_missing_laps_reports_note(client):
 
 @respx.mock
 def test_tyres_upcoming_and_live_session_states(client):
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone.utc)
+
     respx.get("https://api.openf1.org/v1/sessions?session_key=9163").respond(status_code=200, json=[{
         "session_key": 9163, "meeting_key": 1223, "session_name": "Race", "session_type": "Race",
-        "circuit_short_name": "Lusail", "country_name": "Qatar", "year": 2026,
-        "date_start": "2026-12-20T16:00:00+00:00", "date_end": "2026-12-20T18:00:00+00:00",
+        "circuit_short_name": "Lusail", "country_name": "Qatar", "year": now.year,
+        "date_start": (now + timedelta(days=2)).isoformat(),
+        "date_end": (now + timedelta(days=2, hours=2)).isoformat(),
     }])
     resp_up = client.get("/api/v1/tyres/session?session_key=9163&driver=VER")
     assert resp_up.status_code == 200
@@ -540,11 +544,9 @@ def test_tyres_upcoming_and_live_session_states(client):
     assert resp_up.json()["data"]["stints"] == []
 
     # Live session with partial data (laps 502)
-    from datetime import datetime, timedelta, timezone
-    now = datetime.now(timezone.utc)
     respx.get("https://api.openf1.org/v1/sessions?session_key=9164").respond(status_code=200, json=[{
         "session_key": 9164, "meeting_key": 1224, "session_name": "Race", "session_type": "Race",
-        "circuit_short_name": "Yas Marina", "country_name": "United Arab Emirates", "year": 2026,
+        "circuit_short_name": "Yas Marina", "country_name": "United Arab Emirates", "year": now.year,
         "date_start": (now - timedelta(minutes=30)).isoformat(),
         "date_end": (now + timedelta(minutes=90)).isoformat(),
     }])
@@ -557,6 +559,22 @@ def test_tyres_upcoming_and_live_session_states(client):
     assert resp_live.status_code == 200
     assert resp_live.json()["data"]["status"] == "Live"
     assert "laps" in (resp_live.json()["meta"]["note"] or "")
+
+    # Completed session (ended in the past relative to test clock)
+    respx.get("https://api.openf1.org/v1/sessions?session_key=9169").respond(status_code=200, json=[{
+        "session_key": 9169, "meeting_key": 1229, "session_name": "Race", "session_type": "Race",
+        "circuit_short_name": "Yas Marina", "country_name": "United Arab Emirates", "year": now.year,
+        "date_start": (now - timedelta(days=2)).isoformat(),
+        "date_end": (now - timedelta(days=2) + timedelta(hours=2)).isoformat(),
+    }])
+    respx.get("https://api.openf1.org/v1/drivers?session_key=9169").respond(status_code=200, json=MOCK_DRIVERS)
+    respx.get("https://api.openf1.org/v1/stints?session_key=9169").respond(status_code=200, json=MOCK_STINTS)
+    respx.get("https://api.openf1.org/v1/laps?session_key=9169").respond(status_code=200, json=MOCK_LAPS)
+    respx.get("https://api.openf1.org/v1/pit?session_key=9169").respond(status_code=200, json=MOCK_PITS)
+
+    resp_done = client.get("/api/v1/tyres/session?session_key=9169&driver=VER")
+    assert resp_done.status_code == 200
+    assert resp_done.json()["data"]["status"] == "Completed"
 
 
 @respx.mock

@@ -98,6 +98,17 @@ class CalendarRace(BaseModel):
     circuit: str
     date: str
     status: str  # "completed" | "upcoming" | "next"
+    season: Optional[int] = None
+    weekendStart: Optional[str] = None
+    weekendEnd: Optional[str] = None
+    sprint: bool = False
+    raceTime: Optional[str] = None
+    raceStartLocal: Optional[str] = None
+    timezone: Optional[str] = None
+    eventType: str = "grand_prix"
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    locality: Optional[str] = None
     raw: Optional[dict] = None
 
 
@@ -124,6 +135,10 @@ class NextRaceData(BaseModel):
     laps: Optional[int] = None
     status: str = "upcoming"
     timezone: Optional[str] = None
+    sprint: bool = False
+    weekendStart: Optional[str] = None
+    weekendEnd: Optional[str] = None
+    raceStartLocal: Optional[str] = None
 
 
 # ---------------------------------------------------------------------------

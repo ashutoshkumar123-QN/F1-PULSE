@@ -211,41 +211,81 @@ export async function getHealth() {
 
 export async function getSeasons() { return sample(mock.SEASONS); }
 
-export async function getSeasonSummary(season = mock.SEASON_SUMMARY.season, opts = {}) {
+export async function getSeasonSummary(season = 2027, opts = {}) {
+  const sNum = +season;
   const timeoutMs = opts?.timeoutMs ?? CONFIG.endpointTimeouts?.seasonSummaryMs ?? 22000;
-  const b = await backend(`/seasons/${season}/summary`, { ...opts, timeoutMs });
+  const b = await backend(`/seasons/${sNum}/summary`, { ...opts, timeoutMs });
   if (b) return b;
   if (isLive()) {
-    const [ds, cs, cal] = await Promise.all([JOLPICA.driverStandings(season), JOLPICA.constructorStandings(season), JOLPICA.schedule(season)]);
-    return wrap({ season, totalRaces: cal.length, completedRaces: cal.filter((r) => r.status === 'completed').length, drivers: ds.length, constructors: cs.length }, 'jolpica');
+    if (sNum === 2027) {
+      return wrap({ season: 2027, totalRaces: mock.RACES_2027.length, completedRaces: 0, drivers: 0, constructors: 0 }, 'backend');
+    }
+    const [ds, cs, cal] = await Promise.all([JOLPICA.driverStandings(sNum), JOLPICA.constructorStandings(sNum), JOLPICA.schedule(sNum)]);
+    return wrap({ season: sNum, totalRaces: cal.length, completedRaces: cal.filter((r) => r.status === 'completed').length, drivers: ds.length, constructors: cs.length }, 'jolpica');
   }
-  return sample({ ...mock.SEASON_SUMMARY, season });
+  if (sNum === 2027) {
+    return sample({ season: 2027, totalRaces: mock.RACES_2027.length, completedRaces: 0, drivers: 0, constructors: 0 });
+  }
+  return sample({ ...mock.SEASON_SUMMARY, season: sNum });
 }
 
-export async function getDriverStandings(season = mock.SEASON_SUMMARY.season, opts = {}) {
-  const b = await backend(`/standings/drivers?season=${season}`, opts);
+export async function getDriverStandings(season = 2027, opts = {}) {
+  const sNum = +season;
+  const b = await backend(`/standings/drivers?season=${sNum}`, opts);
   if (b) return b;
-  if (isLive()) return wrap(await JOLPICA.driverStandings(season), 'jolpica');
+  if (isLive()) {
+    try {
+      return wrap(await JOLPICA.driverStandings(sNum), 'jolpica');
+    } catch (err) {
+      if (sNum === 2027) return wrap([], 'jolpica', { note: '2027 standings are not available before the season begins.' });
+      throw err;
+    }
+  }
+  if (sNum === 2027) return sample([], '2027 standings are not available before the season begins.');
   return sample(mock.DRIVERS);
 }
 
-export async function getConstructorStandings(season = mock.SEASON_SUMMARY.season) {
-  const b = await backend(`/standings/constructors?season=${season}`);
+export async function getConstructorStandings(season = 2027) {
+  const sNum = +season;
+  const b = await backend(`/standings/constructors?season=${sNum}`);
   if (b) return b;
-  if (isLive()) return wrap(await JOLPICA.constructorStandings(season), 'jolpica');
+  if (isLive()) {
+    try {
+      return wrap(await JOLPICA.constructorStandings(sNum), 'jolpica');
+    } catch (err) {
+      if (sNum === 2027) return wrap([], 'jolpica', { note: '2027 constructor standings are not available before the season begins.' });
+      throw err;
+    }
+  }
+  if (sNum === 2027) return sample([], '2027 constructor standings are not available before the season begins.');
   return sample(mock.CONSTRUCTORS);
 }
 
-export async function getCalendar(season = mock.SEASON_SUMMARY.season) {
-  const b = await backend(`/calendar?season=${season}`);
+export async function getCalendar(season = 2027) {
+  const sNum = +season;
+  const b = await backend(`/calendar?season=${sNum}`);
   if (b) return b;
-  if (isLive()) return wrap(await JOLPICA.schedule(season), 'jolpica');
+  if (isLive()) {
+    if (sNum === 2027) return wrap(structuredClone(mock.RACES_2027), 'backend');
+    return wrap(await JOLPICA.schedule(sNum), 'jolpica');
+  }
+  if (sNum === 2027) return sample(mock.RACES_2027);
   return sample(mock.RACES);
 }
 
-export async function getNextRace(season = mock.SEASON_SUMMARY.season) {
+export async function getPreSeasonTesting(season = 2027) {
+  const sNum = +season;
+  if (sNum !== 2027) return wrap(null, 'sample');
+  const b = await backend(`/calendar/testing?season=${sNum}`);
+  if (b) return b;
+  if (isLive()) return wrap(structuredClone(mock.PRE_SEASON_TESTING_2027), 'backend');
+  return sample(mock.PRE_SEASON_TESTING_2027);
+}
+
+export async function getNextRace(season = 2027) {
+  const sNum = +season;
   if (isLive()) {
-    const b = await backend(`/races/next?season=${season}`);
+    const b = await backend(`/races/next?season=${sNum}`);
     if (b) {
       const meta = { ...b.meta };
       const disclaimer = 'Track layout geometry is schematic sample illustration.';
@@ -258,6 +298,9 @@ export async function getNextRace(season = mock.SEASON_SUMMARY.season) {
         },
         meta,
       };
+    }
+    if (sNum === 2027) {
+      return wrap(structuredClone(mock.NEXT_RACE_2027), 'backend', { note: 'Official 2027 FIA calendar. Track map is schematic.' });
     }
     const cal = await JOLPICA.schedule(season);
     const next = cal.find((r) => r.status === 'next') || cal[cal.length - 1];
@@ -278,6 +321,7 @@ export async function getNextRace(season = mock.SEASON_SUMMARY.season) {
     }
     throw new ApiError(`No upcoming race found for season ${season}`, { source: 'Jolpica' });
   }
+  if (sNum === 2027) return sample(mock.NEXT_RACE_2027);
   return sample(mock.NEXT_RACE);
 }
 

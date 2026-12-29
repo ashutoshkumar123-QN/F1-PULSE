@@ -93,3 +93,79 @@ def test_next_race_success(client):
     assert data["name"] == "Abu Dhabi Grand Prix"
     assert len(data["sessions"]) >= 2
     assert data["timezone"] == "Asia/Dubai"
+
+
+@respx.mock
+def test_calendar_2027_official_schedule(client):
+    # Provider returns 404 for 2027; official 2027 dataset remains source of truth
+    respx.get("https://api.jolpi.ca/ergast/f1/2027.json").respond(status_code=404)
+
+    resp = client.get("/api/v1/calendar?season=2027")
+    assert resp.status_code == 200
+    races = resp.json()["data"]
+
+    assert len(races) == 24
+    assert [r["round"] for r in races] == list(range(1, 25))
+    assert races[0]["name"] == "Bahrain Grand Prix"
+    assert races[0]["weekendStart"] == "2027-03-12"
+    assert races[0]["weekendEnd"] == "2027-03-14"
+    assert races[0]["date"] == "2027-03-14"
+    assert races[0]["timezone"] == "Asia/Bahrain"
+    assert races[-1]["name"] == "Abu Dhabi Grand Prix"
+    assert races[-1]["date"] == "2027-12-12"
+
+    sprint_rounds = [r["round"] for r in races if r["sprint"]]
+    assert len(sprint_rounds) == 10
+    assert sprint_rounds == [1, 3, 4, 7, 8, 10, 14, 21, 23, 24]
+    assert all(r["status"] in ("next", "upcoming") for r in races)
+
+
+def test_preseason_testing_2027_separate_event(client):
+    resp = client.get("/api/v1/calendar/testing?season=2027")
+    assert resp.status_code == 200
+    testing = resp.json()["data"]
+
+    assert testing["round"] == 0
+    assert testing["eventType"] == "testing"
+    assert testing["country"] == "Bahrain"
+    assert testing["weekendStart"] == "2027-02-24"
+    assert testing["weekendEnd"] == "2027-02-27"
+
+
+@respx.mock
+def test_next_race_2027_bahrain_gp(client):
+    respx.get("https://api.jolpi.ca/ergast/f1/2027/next.json").respond(status_code=404)
+
+    resp = client.get("/api/v1/races/next?season=2027")
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+
+    assert data["round"] == 1
+    assert data["name"] == "Bahrain Grand Prix"
+    assert data["timezone"] == "Asia/Bahrain"
+    assert data["sprint"] is True
+    assert data["status"] == "upcoming"
+    assert data["raceDate"] == "2027-03-14T15:00:00Z"
+
+
+@respx.mock
+def test_season_2027_summary_and_empty_standings(client):
+    respx.get("https://api.jolpi.ca/ergast/f1/2027/driverStandings.json").respond(status_code=404)
+    respx.get("https://api.jolpi.ca/ergast/f1/2027/constructorStandings.json").respond(status_code=404)
+
+    sum_resp = client.get("/api/v1/seasons/2027/summary")
+    assert sum_resp.status_code == 200
+    s = sum_resp.json()["data"]
+    assert s["season"] == 2027
+    assert s["totalRaces"] == 24
+    assert s["completedRaces"] == 0
+    assert s["drivers"] == 0
+    assert s["constructors"] == 0
+
+    drv_resp = client.get("/api/v1/standings/drivers?season=2027")
+    assert drv_resp.status_code == 200
+    assert drv_resp.json()["data"] == []
+
+    con_resp = client.get("/api/v1/standings/constructors?season=2027")
+    assert con_resp.status_code == 200
+    assert con_resp.json()["data"] == []
