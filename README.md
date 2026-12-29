@@ -258,6 +258,20 @@ Planned future improvements (not yet implemented):
 - [ ] Expanded race strategy analytics (safety car / VSC probability modelling)
 - [ ] Production deployment templates and observability/monitoring
 
+## Development Workflow
+
+F1 PULSE uses a **`feature/* → develop → main`** branching strategy (full guide in [`docs/git-workflow.md`](docs/git-workflow.md)):
+
+- **`main`**: Stable production and submission branch.
+- **`develop`**: Integration branch where completed features are combined and tested.
+- **Feature branches** (branched from `develop`):
+  - `feature/frontend-ui`
+  - `feature/backend-analytics`
+  - `feature/offline-network-resilience`
+  - `feature/matplotlib-analytics`
+  - `feature/race-context-navigation`
+- **Pull Requests & Merge Strategy**: Features are developed on their respective `feature/*` branch, tested, and merged into `develop` via Pull Request. Only validated integration states on `develop` are merged into `main`.
+
 ## Author
 
 **Ashutosh Kumar**  

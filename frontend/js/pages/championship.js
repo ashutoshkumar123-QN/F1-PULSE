@@ -65,7 +65,7 @@ async function setupSeasonSelector() {
     const live = api.getMode() === 'live';
     
     sel.innerHTML = seasons.map((s) => {
-      const locked = !live && s !== 2026;
+      const locked = !live && s !== 2027 && s !== 2026;
       return `<option value="${s}" ${s === currentSeason ? 'selected' : ''} ${locked ? 'disabled' : ''}>${s} Season${locked ? ' (live mode only)' : ''}</option>`;
     }).join('');
 

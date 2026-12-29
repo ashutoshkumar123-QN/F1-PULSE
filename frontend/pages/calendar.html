@@ -33,7 +33,7 @@
         <div class="container editorial-head__inner">
           <div>
             <span class="section__eyebrow" id="cal-eyebrow">FIA Formula 1 World Championship</span>
-            <h1 class="editorial-head__title" id="cal-page-title">2026 Race Calendar</h1>
+            <h1 class="editorial-head__title" id="cal-page-title">2027 Race Calendar</h1>
             <p class="editorial-head__sub" id="cal-page-sub">Complete season schedule, circuit locations, round status, and official weekend dates.</p>
           </div>
           <div class="champ-head__controls">
@@ -45,7 +45,7 @@
             <div class="season-dropdown" id="cal-season-dropdown">
               <select class="select sr-only" id="cal-season-select" aria-label="Select season" tabindex="-1" aria-hidden="true"></select>
               <button class="season-dropdown__btn" id="cal-season-btn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="cal-season-menu">
-                <span class="season-dropdown__label" id="cal-season-label">2026 Season</span>
+                <span class="season-dropdown__label" id="cal-season-label">2027 Season</span>
                 <i data-lucide="chevron-down" class="i i-sm season-dropdown__chevron" aria-hidden="true"></i>
               </button>
               <ul class="season-dropdown__menu" id="cal-season-menu" role="listbox" aria-label="Season options"></ul>
@@ -72,6 +72,9 @@
               <input type="search" id="cal-search-input" placeholder="Search Grand Prix, country or circuit..." aria-label="Search calendar">
             </div>
           </div>
+
+          <div id="cal-next-banner" aria-live="polite"></div>
+          <div id="cal-testing-banner" aria-live="polite"></div>
 
           <div class="calendar-grid" id="calendar-grid" aria-live="polite">
             <div class="cal-card skeleton" style="height:240px"></div>

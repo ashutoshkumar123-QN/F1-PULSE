@@ -1902,6 +1902,107 @@
 .cal-card.is-test {
   border-style: dashed;
 }
+.cal-card.is-clickable {
+  cursor: pointer;
+}
+.cal-card__badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.cal-sprint-badge {
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(225, 6, 0, 0.16);
+  border: 1px solid rgba(225, 6, 0, 0.55);
+}
+.cal-card__times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+.cal-card__time-pill {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border-soft);
+}
+.cal-next-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  padding: var(--sp-4) var(--sp-5);
+  margin-bottom: var(--sp-4);
+  background: linear-gradient(135deg, rgba(225, 6, 0, 0.12), rgba(29, 32, 39, 0.95));
+  border: 1px solid rgba(225, 6, 0, 0.45);
+  border-radius: var(--radius-lg);
+}
+.cal-next-banner__info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cal-next-banner__eyebrow {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--red);
+}
+.cal-next-banner__title {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+}
+.cal-next-banner__meta {
+  font-size: var(--fs-xs);
+  color: var(--text-secondary);
+}
+.cal-next-banner__countdown {
+  display: flex;
+  gap: var(--sp-3);
+}
+.cal-next-banner__countdown > div {
+  min-width: 54px;
+  padding: 8px 10px;
+  text-align: center;
+  background: var(--bg-pitch);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.cal-next-banner__countdown strong {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: var(--fs-lg);
+  line-height: 1.1;
+}
+.cal-next-banner__countdown small {
+  font-size: 0.65rem;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+.cal-testing-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  padding: var(--sp-4) var(--sp-5);
+  margin-bottom: var(--sp-5);
+  background: var(--bg-pitch);
+  border: 1px dashed rgba(245, 158, 11, 0.45);
+  border-radius: var(--radius-lg);
+}
 .cal-card__top {
   display: flex;
   align-items: center;

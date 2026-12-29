@@ -31,7 +31,7 @@ function build() {
     const live = getMode() === 'live';
     const current = getSeason();
     sel.innerHTML = data.map((s) => {
-      const locked = !live && s !== 2026;
+      const locked = !live && s !== 2027 && s !== 2026;
       return `<option value="${s}" ${s === current ? 'selected' : ''} ${locked ? 'disabled' : ''}>${s}${locked ? ' (live)' : ''}</option>`;
     }).join('');
     sel.addEventListener('change', () => { store.set('season', sel.value); location.reload(); });

@@ -3,7 +3,7 @@ import { getNextRace, getSeasons, getMode } from '../api.js';
 import { icon, refreshIcons, store, $ } from '../utils.js';
 import { logo } from './sidebar.js';
 
-export const getSeason = () => +store.get('season', 2026);
+export const getSeason = () => +store.get('season', 2027);
 
 function resolveActiveId(activeId) {
   if (activeId === 'calendar' && typeof location !== 'undefined') {
@@ -104,7 +104,7 @@ async function fillSeasons() {
   const live = getMode() === 'live';
   const current = getSeason();
   sel.innerHTML = data.map((s) => {
-    const locked = !live && s !== 2026;
+    const locked = !live && s !== 2027 && s !== 2026;
     return `<option value="${s}" ${s === current ? 'selected' : ''} ${locked ? 'disabled' : ''}>${s} Season${locked ? ' (live mode)' : ''}</option>`;
   }).join('');
   sel.addEventListener('change', () => { store.set('season', sel.value); location.reload(); });

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   matchSessionsForRace,
   verifySessionBelongsToRace,
@@ -410,4 +411,57 @@ test('20. Overview Spotlight rapid driver selection, swap, and out-of-order resp
     drawSpot('VER', 'RUS', 'laps', 15),
   ]);
   assert.deepEqual(displayed, { codeA: 'VER', codeB: 'RUS', view: 'laps' });
+});
+
+test('21. 2027 official calendar has 24 rounds, 10 Sprints, and separate Bahrain testing', async () => {
+  const mockData = await import('../js/data/mockData.js');
+  assert.ok(mockData.SEASONS.includes(2027));
+  assert.ok(mockData.SEASONS.includes(2026));
+  assert.equal(mockData.RACES_2027.length, 24);
+  assert.deepEqual(mockData.RACES_2027.map((r) => r.round), Array.from({ length: 24 }, (_, i) => i + 1));
+
+  const sprintRounds = mockData.RACES_2027.filter((r) => r.sprint).map((r) => r.round);
+  assert.equal(sprintRounds.length, 10);
+  assert.deepEqual(sprintRounds, [1, 3, 4, 7, 8, 10, 14, 21, 23, 24]);
+
+  assert.equal(mockData.PRE_SEASON_TESTING_2027.round, 0);
+  assert.equal(mockData.PRE_SEASON_TESTING_2027.eventType, 'testing');
+  assert.equal(mockData.PRE_SEASON_TESTING_2027.weekendStart, '2027-02-24');
+  assert.equal(mockData.PRE_SEASON_TESTING_2027.weekendEnd, '2027-02-27');
+
+  assert.equal(mockData.NEXT_RACE_2027.name, 'Bahrain Grand Prix');
+  assert.equal(mockData.NEXT_RACE_2027.timezone, 'Asia/Bahrain');
+});
+
+test('22. Season switching between 2027 and 2026 keeps 2026 accessible and avoids fake 2027 standings', async () => {
+  const storage = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => storage.get(k) ?? null,
+    setItem: (k, v) => storage.set(k, String(v)),
+  };
+  const api = await import('../js/api.js');
+  api.setMode('sample');
+
+  const cal2027 = await api.getCalendar(2027);
+  const cal2026 = await api.getCalendar(2026);
+  assert.equal(cal2027.data.length, 24);
+  assert.equal(cal2026.data.length, 24);
+  assert.equal(cal2027.data[0].name, 'Bahrain Grand Prix');
+  assert.equal(cal2026.data[0].name, 'Australian Grand Prix');
+
+  const drv2027 = await api.getDriverStandings(2027);
+  const con2027 = await api.getConstructorStandings(2027);
+  assert.deepEqual(drv2027.data, []);
+  assert.deepEqual(con2027.data, []);
+
+  const drv2026 = await api.getDriverStandings(2026);
+  assert.ok(drv2026.data.length > 0);
+});
+
+test('23. Calendar links preserve Grand Prix context for Weather, Tyres, and Strategy', () => {
+  const calJs = readFileSync(new URL('../js/pages/calendar.js', import.meta.url), 'utf8');
+  assert.match(calJs, /\.\.\/pages\/weather\.html\?\$\{weatherParams\.toString\(\)\}/);
+  assert.match(calJs, /\.\.\/pages\/tyres\.html\?\$\{tyreParams\.toString\(\)\}/);
+  assert.match(calJs, /\.\.\/pages\/strategy\.html\?\$\{strategyParams\.toString\(\)\}/);
+  assert.match(calJs, /Asia\/Kolkata/);
 });
