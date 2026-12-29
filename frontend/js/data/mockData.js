@@ -118,7 +118,98 @@ export const RACES = CAL.map(([name, country, circuit, date], i) => ({
   status: i < COMPLETED ? 'completed' : i === COMPLETED ? 'next' : 'upcoming',
 }));
 
-export const SEASONS = [2026, 2025, 2024, 2023];
+export const SEASONS = [2027, 2026, 2025, 2024, 2023];
+
+export const PRE_SEASON_TESTING_2027 = {
+  season: 2027,
+  round: 0,
+  name: 'Pre-Season Testing',
+  country: 'Bahrain',
+  circuit: 'Bahrain International Circuit',
+  locality: 'Sakhir',
+  lat: 26.0325,
+  lng: 50.5106,
+  weekendStart: '2027-02-24',
+  weekendEnd: '2027-02-27',
+  date: '2027-02-27',
+  sprint: false,
+  raceStartLocal: null,
+  raceTime: null,
+  timezone: 'Asia/Bahrain',
+  eventType: 'testing',
+  status: 'upcoming',
+};
+
+const CAL_2027 = [
+  [1, 'Bahrain Grand Prix', 'Bahrain', 'Bahrain International Circuit', 'Sakhir', 26.0325, 50.5106, '2027-03-12', '2027-03-14', '2027-03-14', true, '18:00', '2027-03-14T15:00:00Z', 'Asia/Bahrain'],
+  [2, 'Saudi Arabian Grand Prix', 'Saudi Arabia', 'Jeddah Corniche Circuit', 'Jeddah', 21.6319, 39.1044, '2027-03-19', '2027-03-21', '2027-03-21', false, '21:00', '2027-03-21T18:00:00Z', 'Asia/Riyadh'],
+  [3, 'Australian Grand Prix', 'Australia', 'Albert Park Grand Prix Circuit', 'Melbourne', -37.8497, 144.968, '2027-04-02', '2027-04-04', '2027-04-04', true, '15:00', '2027-04-04T05:00:00Z', 'Australia/Melbourne'],
+  [4, 'Japanese Grand Prix', 'Japan', 'Suzuka International Racing Course', 'Suzuka', 34.8431, 136.541, '2027-04-09', '2027-04-11', '2027-04-11', true, '15:00', '2027-04-11T06:00:00Z', 'Asia/Tokyo'],
+  [5, 'Chinese Grand Prix', 'China', 'Shanghai International Circuit', 'Shanghai', 31.3389, 121.22, '2027-04-16', '2027-04-18', '2027-04-18', false, '15:00', '2027-04-18T07:00:00Z', 'Asia/Shanghai'],
+  [6, 'Miami Grand Prix', 'United States', 'Miami International Autodrome', 'Miami Gardens', 25.9581, -80.2389, '2027-04-30', '2027-05-02', '2027-05-02', false, '16:00', '2027-05-02T20:00:00Z', 'America/New_York'],
+  [7, 'Canadian Grand Prix', 'Canada', 'Circuit Gilles Villeneuve', 'Montréal', 45.5, -73.5228, '2027-05-21', '2027-05-23', '2027-05-23', true, '15:00', '2027-05-23T19:00:00Z', 'America/Toronto'],
+  [8, 'Monaco Grand Prix', 'Monaco', 'Circuit de Monaco', 'Monte Carlo', 43.7347, 7.42056, '2027-06-04', '2027-06-06', '2027-06-06', true, '15:00', '2027-06-06T13:00:00Z', 'Europe/Monaco'],
+  [9, 'Portuguese Grand Prix', 'Portugal', 'Autódromo Internacional do Algarve', 'Portimão', 37.227, -8.6267, '2027-06-18', '2027-06-20', '2027-06-20', false, '15:00', '2027-06-20T14:00:00Z', 'Europe/Lisbon'],
+  [10, 'British Grand Prix', 'United Kingdom', 'Silverstone Circuit', 'Silverstone', 52.0786, -1.01694, '2027-07-02', '2027-07-04', '2027-07-04', true, '15:00', '2027-07-04T14:00:00Z', 'Europe/London'],
+  [11, 'Austrian Grand Prix', 'Austria', 'Red Bull Ring', 'Spielberg', 47.2197, 14.7647, '2027-07-09', '2027-07-11', '2027-07-11', false, '15:00', '2027-07-11T13:00:00Z', 'Europe/Vienna'],
+  [12, 'Belgian Grand Prix', 'Belgium', 'Circuit de Spa-Francorchamps', 'Spa', 50.4372, 5.97139, '2027-07-23', '2027-07-25', '2027-07-25', false, '15:00', '2027-07-25T13:00:00Z', 'Europe/Brussels'],
+  [13, 'Hungarian Grand Prix', 'Hungary', 'Hungaroring', 'Budapest', 47.5789, 19.2486, '2027-07-30', '2027-08-01', '2027-08-01', false, '15:00', '2027-08-01T13:00:00Z', 'Europe/Budapest'],
+  [14, 'Italian Grand Prix', 'Italy', 'Autodromo Nazionale Monza', 'Monza', 45.6156, 9.28111, '2027-09-03', '2027-09-05', '2027-09-05', true, '15:00', '2027-09-05T13:00:00Z', 'Europe/Rome'],
+  [15, 'Spanish Grand Prix', 'Spain', 'Madring', 'Madrid', 40.4655, -3.6161, '2027-09-10', '2027-09-12', '2027-09-12', false, '15:00', '2027-09-12T13:00:00Z', 'Europe/Madrid'],
+  [16, 'Azerbaijan Grand Prix', 'Azerbaijan', 'Baku City Circuit', 'Baku', 40.3725, 49.8533, '2027-09-24', '2027-09-26', '2027-09-26', false, '15:00', '2027-09-26T11:00:00Z', 'Asia/Baku'],
+  [17, 'Turkish Grand Prix', 'Turkey', 'Intercity Istanbul Park', 'Istanbul', 40.9517, 29.405, '2027-10-01', '2027-10-03', '2027-10-03', false, '15:00', '2027-10-03T12:00:00Z', 'Europe/Istanbul'],
+  [18, 'Singapore Grand Prix', 'Singapore', 'Marina Bay Street Circuit', 'Singapore', 1.2914, 103.864, '2027-10-08', '2027-10-10', '2027-10-10', false, '20:00', '2027-10-10T12:00:00Z', 'Asia/Singapore'],
+  [19, 'United States Grand Prix', 'United States', 'Circuit of the Americas', 'Austin', 30.1328, -97.6411, '2027-10-22', '2027-10-24', '2027-10-24', false, '15:00', '2027-10-24T20:00:00Z', 'America/Chicago'],
+  [20, 'Mexico City Grand Prix', 'Mexico', 'Autódromo Hermanos Rodríguez', 'Mexico City', 19.4042, -99.0907, '2027-10-29', '2027-10-31', '2027-10-31', false, '14:00', '2027-10-31T20:00:00Z', 'America/Mexico_City'],
+  [21, 'São Paulo Grand Prix', 'Brazil', 'Autódromo José Carlos Pace', 'São Paulo', -23.7036, -46.6997, '2027-11-05', '2027-11-07', '2027-11-07', true, '14:00', '2027-11-07T17:00:00Z', 'America/Sao_Paulo'],
+  [22, 'Las Vegas Grand Prix', 'United States', 'Las Vegas Strip Circuit', 'Las Vegas', 36.1147, -115.173, '2027-11-18', '2027-11-20', '2027-11-20', false, '20:00', '2027-11-21T04:00:00Z', 'America/Los_Angeles'],
+  [23, 'Qatar Grand Prix', 'Qatar', 'Lusail International Circuit', 'Lusail', 25.49, 51.4542, '2027-12-03', '2027-12-05', '2027-12-05', true, '19:00', '2027-12-05T16:00:00Z', 'Asia/Qatar'],
+  [24, 'Abu Dhabi Grand Prix', 'United Arab Emirates', 'Yas Marina Circuit', 'Yas Marina', 24.4672, 54.6031, '2027-12-10', '2027-12-12', '2027-12-12', true, '17:00', '2027-12-12T13:00:00Z', 'Asia/Dubai'],
+];
+
+export const RACES_2027 = CAL_2027.map(([round, name, country, circuit, locality, lat, lng, weekendStart, weekendEnd, date, sprint, raceStartLocal, raceTime, timezone], i) => ({
+  season: 2027,
+  round,
+  name,
+  country,
+  circuit,
+  locality,
+  lat,
+  lng,
+  weekendStart,
+  weekendEnd,
+  date,
+  sprint,
+  raceStartLocal,
+  raceTime,
+  timezone,
+  eventType: 'grand_prix',
+  status: i === 0 ? 'next' : 'upcoming',
+}));
+
+export const NEXT_RACE_2027 = {
+  round: 1,
+  name: 'Bahrain Grand Prix',
+  country: 'Bahrain',
+  circuit: 'Bahrain International Circuit',
+  locality: 'Sakhir',
+  lat: 26.0325,
+  lng: 50.5106,
+  timezone: 'Asia/Bahrain',
+  weekendStart: '2027-03-12',
+  weekendEnd: '2027-03-14',
+  sprint: true,
+  raceStartLocal: '18:00',
+  lengthKm: 5.412,
+  laps: 57,
+  raceDate: '2027-03-14T15:00:00Z',
+  status: 'upcoming',
+  sessions: [
+    { name: 'Race', start: '2027-03-14T15:00:00Z' },
+  ],
+  trackPath: 'M70 210 L70 120 Q70 80 108 78 L196 74 Q230 72 242 98 L252 126 Q262 150 290 150 L330 150 Q362 152 362 184 Q362 214 332 222 L250 234 Q222 238 214 214 Q208 196 186 200 L158 214 Q138 240 108 240 Q70 240 70 210 Z',
+  startFinish: { x: 70, y: 168 },
+};
 
 export const SEASON_SUMMARY = {
   season: 2026,

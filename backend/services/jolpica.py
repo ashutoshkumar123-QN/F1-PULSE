@@ -9,6 +9,7 @@ from fastapi import HTTPException
 
 from cache import cache
 from config import get_settings
+from data.season_2027 import CALENDAR_2027, PRE_SEASON_TESTING_2027
 from models.schemas import (
     CalendarRace,
     ConstructorStanding,
@@ -74,14 +75,17 @@ _CIRCUIT_TIMEZONES = {
     "italy": "Europe/Rome",
     "monaco": "Europe/Monaco",
     "canada": "America/Toronto",
+    "portugal": "Europe/Lisbon",
     "spain": "Europe/Madrid",
     "austria": "Europe/Vienna",
     "uk": "Europe/London",
     "great britain": "Europe/London",
+    "united kingdom": "Europe/London",
     "hungary": "Europe/Budapest",
     "belgium": "Europe/Brussels",
     "netherlands": "Europe/Amsterdam",
     "azerbaijan": "Asia/Baku",
+    "turkey": "Europe/Istanbul",
     "singapore": "Asia/Singapore",
     "mexico": "America/Mexico_City",
     "brazil": "America/Sao_Paulo",
@@ -171,18 +175,20 @@ async def _get(path: str, timeout: float | None = None) -> dict:
 # ---------------------------------------------------------------------------
 
 async def get_driver_standings(season: str) -> list[DriverStanding]:
-    cache_key = f"jolpica:standings:drivers:{season}"
+    resolved = _resolve_season(season)
+    cache_key = f"jolpica:standings:drivers:{resolved}"
     cached = await cache.get(cache_key)
     if cached is not None:
         return cached
 
-    data = await _get(f"/{season}/driverStandings")
-    table = (
-        data.get("MRData", {})
-        .get("StandingsTable", {})
-        .get("StandingsLists", [{}])[0]
-        .get("DriverStandings", [])
-    )
+    try:
+        data = await _get(f"/{resolved}/driverStandings")
+    except HTTPException as exc:
+        if resolved == "2027" and exc.status_code in (404, 502, 504):
+            return []
+        raise
+    lists = data.get("MRData", {}).get("StandingsTable", {}).get("StandingsLists", [])
+    table = lists[0].get("DriverStandings", []) if lists else []
 
     result: list[DriverStanding] = []
     for entry in table:
@@ -214,18 +220,20 @@ async def get_driver_standings(season: str) -> list[DriverStanding]:
 
 
 async def get_constructor_standings(season: str) -> list[ConstructorStanding]:
-    cache_key = f"jolpica:standings:constructors:{season}"
+    resolved = _resolve_season(season)
+    cache_key = f"jolpica:standings:constructors:{resolved}"
     cached = await cache.get(cache_key)
     if cached is not None:
         return cached
 
-    data = await _get(f"/{season}/constructorStandings")
-    table = (
-        data.get("MRData", {})
-        .get("StandingsTable", {})
-        .get("StandingsLists", [{}])[0]
-        .get("ConstructorStandings", [])
-    )
+    try:
+        data = await _get(f"/{resolved}/constructorStandings")
+    except HTTPException as exc:
+        if resolved == "2027" and exc.status_code in (404, 502, 504):
+            return []
+        raise
+    lists = data.get("MRData", {}).get("StandingsTable", {}).get("StandingsLists", [])
+    table = lists[0].get("ConstructorStandings", []) if lists else []
 
     result: list[ConstructorStanding] = []
     for entry in table:
@@ -248,40 +256,104 @@ async def get_constructor_standings(season: str) -> list[ConstructorStanding]:
     return result
 
 
+def _resolve_season(season: str) -> str:
+    return "2027" if str(season).strip().lower() == "current" else str(season).strip()
+
+
+def _status_for_date(race_date: str, today: str, next_assigned: bool) -> tuple[str, bool]:
+    if race_date < today:
+        return "completed", next_assigned
+    if not next_assigned:
+        return "next", True
+    return "upcoming", next_assigned
+
+
 # ---------------------------------------------------------------------------
 # Calendar
 # ---------------------------------------------------------------------------
 
+async def _fetch_jolpica_schedule_map(season: str) -> dict[int, dict]:
+    """Optional provider enrichment: returns {round: raw_race_dict} or {} on failure."""
+    try:
+        data = await _get(f"/{season}")
+        races = data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
+        return {int(r["round"]): r for r in races if str(r.get("round", "")).isdigit()}
+    except Exception:
+        return {}
+
+
 async def get_schedule(season: str) -> list[CalendarRace]:
-    cache_key = f"jolpica:calendar:{season}"
+    resolved = _resolve_season(season)
+    cache_key = f"jolpica:calendar:{resolved}"
     cached = await cache.get(cache_key)
     if cached is not None:
         return cached
 
-    data = await _get(f"/{season}")
-    races = data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
-
     from datetime import date as _date
     today = _date.today().isoformat()
 
-    result: list[CalendarRace] = []
+    if resolved == "2027":
+        provider_map = await _fetch_jolpica_schedule_map("2027")
+        result: list[CalendarRace] = []
+        next_assigned = False
+        for item in CALENDAR_2027:
+            status, next_assigned = _status_for_date(item["date"], today, next_assigned)
+            p_race = provider_map.get(item["round"])
+            race_time = item["raceTime"]
+            if not race_time and p_race and p_race.get("time"):
+                race_time = f"{item['date']}T{p_race['time']}"
+            raw_block = {
+                "locality": item["locality"],
+                "lat": item["lat"],
+                "lng": item["lng"],
+                "time": (p_race.get("time") if p_race else None) or (race_time.split("T")[1] if race_time and "T" in race_time else None),
+            }
+            if p_race:
+                raw_block["providerEnriched"] = True
+            result.append(
+                CalendarRace(
+                    season=2027,
+                    round=item["round"],
+                    name=item["name"],
+                    country=item["country"],
+                    circuit=item["circuit"],
+                    date=item["date"],
+                    status=status,
+                    weekendStart=item["weekendStart"],
+                    weekendEnd=item["weekendEnd"],
+                    sprint=item["sprint"],
+                    raceTime=race_time,
+                    raceStartLocal=item["raceStartLocal"],
+                    timezone=item["timezone"],
+                    eventType=item["eventType"],
+                    lat=item["lat"],
+                    lng=item["lng"],
+                    locality=item["locality"],
+                    raw=raw_block,
+                )
+            )
+        await cache.set(cache_key, result, get_settings().ttl_calendar)
+        return result
+
+    data = await _get(f"/{resolved}")
+    races = data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
+
+    result = []
+    next_assigned = False
     for r in races:
         race_date = r.get("date", "")
-        if race_date < today:
-            status = "completed"
-        elif race_date == today:
-            status = "next"
-        else:
-            status = "upcoming"
+        status, next_assigned = _status_for_date(race_date, today, next_assigned)
 
         result.append(
             CalendarRace(
+                season=int(resolved) if resolved.isdigit() else None,
                 round=int(r.get("round", 0)),
                 name=r.get("raceName", ""),
                 country=r.get("Circuit", {}).get("Location", {}).get("country", ""),
                 circuit=r.get("Circuit", {}).get("circuitName", ""),
                 date=race_date,
                 status=status,
+                sprint=bool(r.get("Sprint")),
                 raw={
                     "locality": r.get("Circuit", {}).get("Location", {}).get("locality", ""),
                     "lat": r.get("Circuit", {}).get("Location", {}).get("lat"),
@@ -295,17 +367,103 @@ async def get_schedule(season: str) -> list[CalendarRace]:
     return result
 
 
+async def get_preseason_testing(season: str) -> CalendarRace | None:
+    resolved = _resolve_season(season)
+    if resolved != "2027":
+        return None
+    from datetime import date as _date
+    today = _date.today().isoformat()
+    t = PRE_SEASON_TESTING_2027
+    if t["weekendEnd"] < today:
+        status = "completed"
+    elif t["weekendStart"] <= today <= t["weekendEnd"]:
+        status = "next"
+    else:
+        status = "upcoming"
+    return CalendarRace(
+        season=2027,
+        round=0,
+        name=t["name"],
+        country=t["country"],
+        circuit=t["circuit"],
+        date=t["date"],
+        status=status,
+        weekendStart=t["weekendStart"],
+        weekendEnd=t["weekendEnd"],
+        sprint=False,
+        raceTime=None,
+        raceStartLocal=None,
+        timezone=t["timezone"],
+        eventType="testing",
+        lat=t["lat"],
+        lng=t["lng"],
+        locality=t["locality"],
+        raw={"locality": t["locality"], "lat": t["lat"], "lng": t["lng"]},
+    )
+
+
 # ---------------------------------------------------------------------------
 # Next race
 # ---------------------------------------------------------------------------
 
 async def get_next_race(season: str) -> NextRaceData:
-    cache_key = f"jolpica:next_race:{season}"
+    resolved = _resolve_season(season)
+    cache_key = f"jolpica:next_race:{resolved}"
     cached = await cache.get(cache_key)
     if cached is not None:
         return cached
 
-    data = await _get(f"/{season}/next")
+    if resolved == "2027":
+        from datetime import date as _date
+        today = _date.today().isoformat()
+        target = next((r for r in CALENDAR_2027 if r["date"] >= today), CALENDAR_2027[-1])
+        is_completed = target["date"] < today
+
+        sessions: list[SessionEntry] = []
+        try:
+            pdata = await _get("/2027/next")
+            praces = pdata.get("MRData", {}).get("RaceTable", {}).get("Races", [])
+            if praces and int(praces[0].get("round", 0)) == target["round"]:
+                pr = praces[0]
+                for field, label in [
+                    ("FirstPractice", "Practice 1"),
+                    ("SecondPractice", "Practice 2"),
+                    ("ThirdPractice", "Practice 3"),
+                    ("SprintQualifying", "Sprint Qualifying"),
+                    ("Sprint", "Sprint Race"),
+                    ("Qualifying", "Qualifying"),
+                ]:
+                    s = pr.get(field)
+                    if s and s.get("date"):
+                        start = s["date"] + ("T" + s["time"] if s.get("time") else "")
+                        sessions.append(SessionEntry(name=label, start=start))
+        except Exception:
+            pass
+
+        race_start = target["raceTime"] or target["date"]
+        sessions.append(SessionEntry(name="Race", start=race_start))
+
+        result = NextRaceData(
+            round=target["round"],
+            name=target["name"],
+            country=target["country"],
+            circuit=target["circuit"],
+            locality=target["locality"],
+            lat=target["lat"],
+            lng=target["lng"],
+            raceDate=race_start,
+            sessions=sessions,
+            status="completed" if is_completed else "upcoming",
+            timezone=target["timezone"],
+            sprint=target["sprint"],
+            weekendStart=target["weekendStart"],
+            weekendEnd=target["weekendEnd"],
+            raceStartLocal=target["raceStartLocal"],
+        )
+        await cache.set(cache_key, result, get_settings().ttl_calendar)
+        return result
+
+    data = await _get(f"/{resolved}/next")
     races = data.get("MRData", {}).get("RaceTable", {}).get("Races", [])
     if not races:
         raise HTTPException(status_code=404, detail="No upcoming race found")
@@ -363,22 +521,51 @@ async def get_next_race(season: str) -> NextRaceData:
 # ---------------------------------------------------------------------------
 
 async def get_season_summary(season: str) -> SeasonSummaryData:
-    cache_key = f"jolpica:summary:{season}"
+    resolved = _resolve_season(season)
+    cache_key = f"jolpica:summary:{resolved}"
     cached = await cache.get(cache_key)
     if cached is not None:
         return cached
 
     # Fetch schedule + both standings in parallel
     import asyncio
-    schedule_task = asyncio.create_task(_get(f"/{season}"))
-    drivers_task = asyncio.create_task(_get(f"/{season}/driverStandings"))
-    constructors_task = asyncio.create_task(_get(f"/{season}/constructorStandings"))
+    from datetime import date as _date
+    today = _date.today().isoformat()
+
+    if resolved == "2027":
+        drivers_task = asyncio.create_task(_get("/2027/driverStandings"))
+        constructors_task = asyncio.create_task(_get("/2027/constructorStandings"))
+        drivers_data, constructors_data = await asyncio.gather(
+            drivers_task, constructors_task, return_exceptions=True
+        )
+        total = len(CALENDAR_2027)
+        completed = sum(1 for r in CALENDAR_2027 if r["date"] < today)
+        n_drivers = 0
+        if not isinstance(drivers_data, Exception):
+            stl = drivers_data.get("MRData", {}).get("StandingsTable", {}).get("StandingsLists", [])
+            if stl:
+                n_drivers = len(stl[0].get("DriverStandings", []))
+        n_constructors = 0
+        if not isinstance(constructors_data, Exception):
+            stl = constructors_data.get("MRData", {}).get("StandingsTable", {}).get("StandingsLists", [])
+            if stl:
+                n_constructors = len(stl[0].get("ConstructorStandings", []))
+        result = SeasonSummaryData(
+            season=2027,
+            totalRaces=total,
+            completedRaces=completed,
+            drivers=n_drivers,
+            constructors=n_constructors,
+        )
+        await cache.set(cache_key, result, get_settings().ttl_calendar)
+        return result
+
+    schedule_task = asyncio.create_task(_get(f"/{resolved}"))
+    drivers_task = asyncio.create_task(_get(f"/{resolved}/driverStandings"))
+    constructors_task = asyncio.create_task(_get(f"/{resolved}/constructorStandings"))
     schedule_data, drivers_data, constructors_data = await asyncio.gather(
         schedule_task, drivers_task, constructors_task, return_exceptions=True
     )
-
-    from datetime import date as _date
-    today = _date.today().isoformat()
 
     total = 0
     completed = 0

@@ -8,34 +8,152 @@ import { $, $$, esc, icon, refreshIcons, sourcePill, renderError, renderEmpty, f
 
 let currentSeason = getSeason();
 let allRaces = [];
+let testingEvent = null;
 let activeFilter = 'all';
 let searchQuery = '';
+let calCdTimer = null;
 
 function isPreSeasonTest(race) {
   const n = String(race.name || '').toLowerCase();
-  return race.round === 0 || n.includes('testing') || n.includes('pre-season');
+  return race.eventType === 'testing' || race.round === 0 || n.includes('testing') || n.includes('pre-season');
 }
 
-function formatEventDates(dateStr) {
+function formatEventDates(race) {
+  const dateStr = race.date;
   if (!dateStr) return { badge: 'TBA', full: 'Date TBA' };
   const d = new Date(dateStr);
   if (Number.isNaN(d.getTime())) return { badge: dateStr, full: dateStr };
   const day = String(d.getUTCDate()).padStart(2, '0');
   const month = d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' }).toUpperCase();
+
+  if (race.weekendStart && race.weekendEnd) {
+    const ws = new Date(race.weekendStart);
+    const we = new Date(race.weekendEnd);
+    const sDay = ws.getUTCDate();
+    const sMon = ws.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+    const eDay = we.getUTCDate();
+    const eMon = we.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' });
+    const yr = we.getUTCFullYear();
+    const range = sMon === eMon ? `${sDay}–${eDay} ${eMon} ${yr}` : `${sDay} ${sMon} – ${eDay} ${eMon} ${yr}`;
+    return { badge: `${day} ${month}`, full: range };
+  }
+
   const full = fmtDate(dateStr, { day: 'numeric', month: 'long', year: 'numeric' }, 'UTC');
   return { badge: `${day} ${month}`, full };
+}
+
+function formatRaceTimes(race) {
+  const iso = race.raceTime || (race.date && race.raw?.time ? `${race.date}T${race.raw.time}` : null);
+  if (!iso) return '';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return '';
+
+  const tz = race.timezone || 'UTC';
+  const tzShort = new Intl.DateTimeFormat('en-GB', { timeZone: tz, timeZoneName: 'short' })
+    .formatToParts(dt)
+    .find((p) => p.type === 'timeZoneName')?.value || tz;
+  const localStr = fmtDate(iso, { hour: '2-digit', minute: '2-digit', hour12: false }, tz);
+  const istStr = fmtDate(iso, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }, 'Asia/Kolkata');
+
+  return `
+    <div class="cal-card__times mono">
+      <span class="cal-card__time-pill" title="Circuit local time">${esc(localStr)} ${esc(tzShort)}</span>
+      <span class="cal-card__time-pill" title="Indian Standard Time">${esc(istStr)} IST</span>
+    </div>`;
+}
+
+function pickNextFutureRace(races) {
+  const now = Date.now();
+  const future = races.filter((r) => {
+    if (isPreSeasonTest(r) || r.status === 'completed') return false;
+    const iso = r.raceTime || `${r.date}T12:00:00Z`;
+    const ms = new Date(iso).getTime();
+    return Number.isFinite(ms) && ms > now;
+  });
+  return future.find((r) => r.status === 'next') || future[0] || null;
+}
+
+function renderNextRaceBanner() {
+  const banner = $('#cal-next-banner');
+  if (!banner) return;
+  clearInterval(calCdTimer);
+  const next = pickNextFutureRace(allRaces);
+  if (!next) {
+    banner.innerHTML = '';
+    return;
+  }
+  const iso = next.raceTime || `${next.date}T12:00:00Z`;
+  const flag = countryFlag(next.country);
+  const tz = next.timezone || 'UTC';
+  const { full } = formatEventDates(next);
+  const istRace = next.raceTime ? `${fmtDate(iso, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }, 'Asia/Kolkata')} IST` : '';
+
+  banner.innerHTML = `
+    <div class="cal-next-banner">
+      <div class="cal-next-banner__info">
+        <span class="cal-next-banner__eyebrow">Next Grand Prix · Round ${String(next.round).padStart(2, '0')}${next.sprint ? ' · Sprint Weekend' : ''}</span>
+        <div class="cal-next-banner__title">${flag ? `${flag} ` : ''}${esc(next.name)}</div>
+        <div class="cal-next-banner__meta mono">${esc(next.circuit)} · ${esc(full)}${next.raceStartLocal ? ` · ${esc(next.raceStartLocal)} (${esc(tz)})` : ''}${istRace ? ` · ${esc(istRace)}` : ''}</div>
+      </div>
+      <div class="cal-next-banner__countdown" id="cal-countdown" role="timer" aria-label="Countdown to ${esc(next.name)}"></div>
+    </div>`;
+
+  const cdEl = $('#cal-countdown');
+  const tick = () => {
+    if (!cdEl) return;
+    let ms = Math.max(0, new Date(iso).getTime() - Date.now());
+    const d = Math.floor(ms / 864e5); ms %= 864e5;
+    const h = Math.floor(ms / 36e5); ms %= 36e5;
+    const m = Math.floor(ms / 6e4); const s = Math.floor((ms % 6e4) / 1e3);
+    cdEl.innerHTML = [[d, 'days'], [h, 'hrs'], [m, 'min'], [s, 'sec']]
+      .map(([v, l]) => `<div><strong>${String(v).padStart(2, '0')}</strong><small>${l}</small></div>`)
+      .join('');
+  };
+  tick();
+  calCdTimer = setInterval(tick, 1000);
+}
+
+function renderTestingBanner() {
+  const el = $('#cal-testing-banner');
+  if (!el) return;
+  if (!testingEvent || currentSeason !== 2027) {
+    el.innerHTML = '';
+    return;
+  }
+  const flag = countryFlag(testingEvent.country);
+  const { full } = formatEventDates(testingEvent);
+  const weatherParams = new URLSearchParams({
+    season: String(currentSeason),
+    round: '0',
+    race: String(testingEvent.name),
+    country: String(testingEvent.country),
+    circuit: String(testingEvent.circuit),
+    lat: String(testingEvent.lat ?? ''),
+    lng: String(testingEvent.lng ?? ''),
+  });
+  el.innerHTML = `
+    <div class="cal-testing-banner">
+      <div>
+        <span class="cal-status cal-status--test">Pre-Season Testing · Non-Championship</span>
+        <h3 style="margin-top:6px;font-size:var(--fs-base)">${flag ? `${flag} ` : ''}${esc(testingEvent.name)} — ${esc(testingEvent.circuit)}</h3>
+        <p class="mono muted" style="font-size:var(--fs-xs);margin-top:2px">${esc(full)} · ${esc(testingEvent.locality || testingEvent.country)}</p>
+      </div>
+      <a class="cal-card__link cal-card__link--weather" href="../pages/weather.html?${weatherParams.toString()}">${icon('cloud-sun', 'i-sm')}Circuit Weather</a>
+    </div>`;
+  refreshIcons();
 }
 
 function renderCalendar() {
   const grid = $('#calendar-grid');
   if (!grid) return;
 
+  const sorted = [...allRaces].sort((a, b) => (a.round || 0) - (b.round || 0));
   const q = searchQuery.trim().toLowerCase();
-  const filtered = allRaces.filter((r) => {
+  const filtered = sorted.filter((r) => {
     if (activeFilter === 'upcoming' && r.status === 'completed') return false;
     if (activeFilter === 'completed' && r.status !== 'completed') return false;
     if (q) {
-      const hay = `${r.name} ${r.country} ${r.circuit} round ${r.round}`.toLowerCase();
+      const hay = `${r.name} ${r.country} ${r.circuit} round ${r.round} ${r.sprint ? 'sprint' : ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -49,11 +167,12 @@ function renderCalendar() {
   grid.innerHTML = filtered.map((r) => {
     const isTest = isPreSeasonTest(r);
     const flag = countryFlag(r.country);
-    const { badge, full } = formatEventDates(r.date);
+    const { badge, full } = formatEventDates(r);
     const statusMap = {
       next: { cls: 'cal-status--next', label: 'Next Round' },
       completed: { cls: 'cal-status--done', label: 'Completed' },
-      upcoming: { cls: 'cal-status--upcoming', label: 'Upcoming' },
+      upcoming: { cls: 'cal-status--upcoming', label: 'Scheduled' },
+      scheduled: { cls: 'cal-status--upcoming', label: 'Scheduled' },
     };
     const st = isTest
       ? { cls: 'cal-status--test', label: 'Pre-Season Test' }
@@ -69,8 +188,8 @@ function renderCalendar() {
       : '';
 
     const loc = r.raw?.Circuit?.Location;
-    const lat = r.lat ?? loc?.lat ?? '';
-    const lng = r.lng ?? loc?.long ?? '';
+    const lat = r.lat ?? r.raw?.lat ?? loc?.lat ?? '';
+    const lng = r.lng ?? r.raw?.lng ?? loc?.long ?? '';
     const weatherParams = new URLSearchParams({
       season: String(currentSeason),
       round: String(r.round ?? ''),
@@ -98,8 +217,12 @@ function renderCalendar() {
       ...(r.country ? { country: String(r.country) } : {}),
     });
 
+    const defaultHref = `../pages/weather.html?${weatherParams.toString()}`;
+    const sprintBadge = r.sprint ? '<span class="cal-sprint-badge">Sprint</span>' : '';
+    const timesBlock = formatRaceTimes(r);
+
     return `
-      <article class="cal-card ${r.status === 'next' ? 'is-next' : ''} ${isTest ? 'is-test' : ''}">
+      <article class="cal-card is-clickable ${r.status === 'next' ? 'is-next' : ''} ${isTest ? 'is-test' : ''}" data-href="${esc(defaultHref)}" tabindex="0" aria-label="Round ${r.round}: ${esc(r.name)}">
         <div class="cal-card__top">
           <span class="cal-card__round mono">${isTest ? 'TEST' : `ROUND ${String(r.round).padStart(2, '0')}`}</span>
           <span class="cal-card__date-badge mono">${esc(badge)}</span>
@@ -109,11 +232,15 @@ function renderCalendar() {
             ${flag ? `<span class="cal-card__flag" aria-hidden="true">${flag}</span>` : ''}
             <span>${esc(r.country)}</span>
           </div>
-          <span class="cal-status ${st.cls}">${st.label}</span>
+          <div class="cal-card__badges">
+            ${sprintBadge}
+            <span class="cal-status ${st.cls}">${st.label}</span>
+          </div>
         </div>
         <h3 class="cal-card__title">${esc(r.name)}</h3>
         <p class="cal-card__circuit">${icon('map-pin', 'i-sm')}${esc(r.circuit)}</p>
         <p class="cal-card__full-date mono">${esc(full)}</p>
+        ${timesBlock}
         ${resultBlock}
         <div class="cal-card__foot">
           <a class="cal-card__link cal-card__link--weather" href="../pages/weather.html?${weatherParams.toString()}">${icon('cloud-sun', 'i-sm')}Weather</a>
@@ -122,6 +249,22 @@ function renderCalendar() {
         </div>
       </article>`;
   }).join('');
+
+  $$('.cal-card.is-clickable', grid).forEach((card) => {
+    const navigate = (e) => {
+      if (e.target.closest('a, button')) return;
+      const href = card.dataset.href;
+      if (href) location.href = href;
+    };
+    card.addEventListener('click', navigate);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (e.target.closest('a, button')) return;
+        e.preventDefault();
+        navigate(e);
+      }
+    });
+  });
 
   refreshIcons();
 }
@@ -181,13 +324,13 @@ async function setupSeasonSelector() {
     const { data: seasons } = await api.getSeasons();
     const live = api.getMode() === 'live';
     sel.innerHTML = seasons.map((s) => {
-      const locked = !live && s !== 2026;
+      const locked = !live && s !== 2027 && s !== 2026;
       return `<option value="${s}" ${s === currentSeason ? 'selected' : ''} ${locked ? 'disabled' : ''}>${s} Season${locked ? ' (live mode)' : ''}</option>`;
     }).join('');
 
     if (menu) {
       menu.innerHTML = seasons.map((s) => {
-        const locked = !live && s !== 2026;
+        const locked = !live && s !== 2027 && s !== 2026;
         const selected = s === currentSeason;
         return `
           <li role="presentation">
@@ -264,15 +407,24 @@ async function loadCalendar() {
   }
 
   try {
-    const { data, meta } = await api.getCalendar(currentSeason);
+    const [{ data, meta }, testRes] = await Promise.all([
+      api.getCalendar(currentSeason),
+      api.getPreSeasonTesting(currentSeason).catch(() => ({ data: null })),
+    ]);
     allRaces = Array.isArray(data) ? data : [];
+    testingEvent = testRes?.data || null;
     const pill = $('#cal-source-pill');
     if (pill) pill.innerHTML = sourcePill(meta);
     const countEl = $('#cal-round-count');
     if (countEl) {
       const done = allRaces.filter((r) => r.status === 'completed').length;
-      countEl.textContent = `${done}/${allRaces.length} rounds completed`;
+      const sprints = allRaces.filter((r) => r.sprint).length;
+      countEl.textContent = sprints > 0
+        ? `${done}/${allRaces.length} rounds completed · ${sprints} Sprints`
+        : `${done}/${allRaces.length} rounds completed`;
     }
+    renderNextRaceBanner();
+    renderTestingBanner();
     renderCalendar();
 
     // Non-blocking enrichment: attach OpenF1 meetingKey & race sessionKey to Strategy links

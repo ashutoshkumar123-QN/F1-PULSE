@@ -10,7 +10,7 @@ import { renderDriverBoard, renderConstructorBoard } from '../components/leaderb
 import { lineChart, barChart, makeChart, pairStyles, chartAxis, baseOptions } from '../components/charts.js';
 import { getSeason } from '../components/header.js';
 import { createLatestRequestTracker } from '../data/sessionMatch.js';
-import { $, $$, esc, icon, refreshIcons, countUp, sourcePill, renderError, renderSkeleton, fmtDate, countryFlag } from '../utils.js';
+import { $, $$, esc, icon, refreshIcons, countUp, sourcePill, renderError, renderEmpty, renderSkeleton, fmtDate, countryFlag } from '../utils.js';
 
 const season = getSeason();
 const COMPOUND_NAMES = { S: 'Soft', M: 'Medium', H: 'Hard' };
@@ -59,13 +59,16 @@ async function initSeason() {
     el.removeAttribute('aria-busy');
     $('#season-source').innerHTML = sourcePill(meta);
     const pct = s.totalRaces ? (s.completedRaces / s.totalRaces) * 100 : 0;
+    const progressNote = s.completedRaces === 0
+      ? `Upcoming · ${s.totalRaces} rounds in ${s.season}`
+      : (s.totalRaces - s.completedRaces === 0 ? `${s.season} season completed` : `${s.totalRaces - s.completedRaces} remaining in ${s.season}`);
     el.innerHTML = `
       <div class="kpi-cell kpi-cell--primary">
         <div class="kpi-cell__label">${icon('calendar-check', 'i-sm')}Season progress</div>
         <div class="kpi-cell__value"><span data-count="${s.completedRaces}">0</span><small>/ ${s.totalRaces} rounds</small></div>
         <div class="kpi-cell__foot">
           <div class="meter" role="img" aria-label="${s.completedRaces} of ${s.totalRaces} races completed"><span class="meter__fill" style="--w:${pct}%"></span></div>
-          <p class="kpi-cell__note">${s.totalRaces - s.completedRaces === 0 ? `${s.season} season completed` : `${s.totalRaces - s.completedRaces} remaining in ${s.season}`}</p>
+          <p class="kpi-cell__note">${progressNote}</p>
         </div>
       </div>
       <div class="kpi-cell">
@@ -76,12 +79,12 @@ async function initSeason() {
       <div class="kpi-cell">
         <div class="kpi-cell__label">${icon('users', 'i-sm')}Active drivers</div>
         <div class="kpi-cell__value"><span data-count="${s.drivers}">0</span></div>
-        <p class="kpi-cell__note">Across ${s.constructors} teams</p>
+        <p class="kpi-cell__note">${s.constructors ? `Across ${s.constructors} teams` : 'Entry list pending'}</p>
       </div>
       <div class="kpi-cell">
         <div class="kpi-cell__label">${icon('wrench', 'i-sm')}Constructors</div>
         <div class="kpi-cell__value"><span data-count="${s.constructors}">0</span></div>
-        <p class="kpi-cell__note">Two entries each</p>
+        <p class="kpi-cell__note">${s.constructors ? 'Two entries each' : '2027 season upcoming'}</p>
       </div>`;
     refreshIcons(); countUp(el);
   });
@@ -96,6 +99,12 @@ async function initChampionship() {
   try {
     const [d, c] = await standings();
     $$('[data-source="standings"]').forEach((e) => { e.innerHTML = sourcePill(d.meta); });
+    if (!Array.isArray(d.data) || !d.data.length) {
+      if (snapEl) snapEl.innerHTML = '';
+      renderEmpty(dEl, `${season} Championship Not Started`, 'Driver standings will appear once the season begins.');
+      renderEmpty(cEl, `${season} Championship Not Started`, 'Constructor standings will appear once the season begins.');
+      return;
+    }
     if (snapEl && Array.isArray(d.data) && d.data.length) {
       const top3 = d.data.slice(0, 3);
       const leadPts = top3[0]?.points || 0;
@@ -130,7 +139,12 @@ async function initChampionship() {
 // E · Next Grand Prix (+ hero strip)
 // ===========================================================================
 const tzLabel = (tz) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || tz;
-const slot = (iso, tz) => fmtDate(iso, { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }, tz).replace(',', ' ·');
+const slot = (iso, tz) => {
+  const local = fmtDate(iso, { weekday: 'short', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }, tz).replace(',', ' ·');
+  if (tz === 'Asia/Kolkata') return local;
+  const ist = fmtDate(iso, { hour: '2-digit', minute: '2-digit', hour12: false }, 'Asia/Kolkata');
+  return `${local} (${ist} IST)`;
+};
 
 async function initNextRace() {
   const card = $('#gp-card');
@@ -166,7 +180,7 @@ async function initNextRace() {
       </div>
       <div class="gp__info">
         <div>
-          <span class="gp__round-pill">${r.status === 'completed' ? `Season finale · Round ${r.round}` : `Round ${r.round} · Upcoming`}</span>
+          <span class="gp__round-pill">${r.status === 'completed' ? `Season finale · Round ${r.round}` : `Round ${r.round} · Upcoming${r.sprint ? ' · Sprint' : ''}`}</span>
           <h3 class="gp__title">${flag ? `<span class="gp__flag" aria-hidden="true">${flag}</span> ` : ''}${esc(r.name)}</h3>
           <p class="gp__meta"><span>${esc(r.country)}</span><span aria-hidden="true">·</span><span>${fmtDate(r.raceDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }, tz)}</span></p>
           <p class="muted" style="margin-top:4px;font-size:var(--fs-sm)">${esc(r.circuit)}</p>
@@ -237,11 +251,15 @@ async function fillHero(race) {
   const strip = $('#hero-strip');
   try {
     const [{ data: s, meta }, [{ data: drivers }]] = await Promise.all([summary(), standings()]);
-    const lead = drivers[0];
+    const lead = Array.isArray(drivers) && drivers.length ? drivers[0] : null;
+    const progressText = s.completedRaces === 0
+      ? `Upcoming · ${s.totalRaces} rounds`
+      : `Round ${s.completedRaces} of ${s.totalRaces}`;
+    const leaderText = lead ? `${esc(lead.code)} · ${lead.points} pts` : 'Pre-season · TBA';
     strip.innerHTML = `
       <div class="grow"><small>Next Grand Prix</small><strong>${esc(race.name)} · ${fmtDate(race.raceDate, { day: 'numeric', month: 'short' }, race.timezone)}</strong></div>
-      <div><small>Season progress</small><strong>Round ${s.completedRaces} of ${s.totalRaces}</strong></div>
-      <div><small>Championship leader</small><strong>${esc(lead.code)} · ${lead.points} pts</strong></div>
+      <div><small>Season progress</small><strong>${progressText}</strong></div>
+      <div><small>Championship leader</small><strong>${leaderText}</strong></div>
       <div style="display:flex;align-items:center">${sourcePill(meta)}</div>`;
   } catch {
     strip.innerHTML = `<div class="grow"><small>Next Grand Prix</small><strong>${esc(race.name)}</strong></div>`;
@@ -320,6 +338,10 @@ async function initWeatherFeature() {
 async function initPerfFeature() {
   try {
     const [[{ data: drivers }]] = [await standings()];
+    if (!Array.isArray(drivers) || drivers.length < 2) {
+      fillFeature('#feat-perf', `<div class="state" style="padding:var(--sp-4) 0"><p class="muted">Driver pace comparison will be available once ${season} race sessions begin.</p></div>`);
+      return;
+    }
     const [a, b] = drivers; const [sa, sb] = pairStyles(teamOf(a.teamId).color, teamOf(b.teamId).color);
     const [{ data: ra, meta }, { data: rb }] = await Promise.all([api.getDriverRace(a.code, season), api.getDriverRace(b.code, season)]);
     const secA = ra?.sectorAverages || [null, null, null];
@@ -432,6 +454,11 @@ async function initSpotlight() {
   const card = $('#spotlight-card');
   try {
     const [{ data: drivers }] = await standings();
+    if (!Array.isArray(drivers) || drivers.length < 2) {
+      card.removeAttribute('aria-busy');
+      renderEmpty(card, `${season} Telemetry Not Yet Available`, `Driver comparison and lap telemetry will appear once ${season} sessions are underway.`);
+      return;
+    }
     const opts = (sel) => drivers.map((d) => `<option value="${d.code}" ${d.code === sel ? 'selected' : ''}>${esc(d.code)} · ${esc(d.lastName)}</option>`).join('');
     card.removeAttribute('aria-busy');
     card.innerHTML = `
